@@ -33,6 +33,10 @@ android/local.properties
 *.apk
 *.aab
 
+# Windows standalone EXE build artifacts
+build-exe/
+*.exe
+
 # Logs & OS files
 *.log
 .DS_Store

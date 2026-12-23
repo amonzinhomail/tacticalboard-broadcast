@@ -6,7 +6,8 @@ import { fileURLToPath } from 'node:url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-export const CERTS_DIR = path.join(__dirname, 'certs');
+const DATA_ROOT = process.env.TB_DATA_DIR || __dirname;
+export const CERTS_DIR = path.join(DATA_ROOT, 'certs');
 export const CA_KEY_PATH = path.join(CERTS_DIR, 'tacticalboard-ca.key');
 export const CA_CERT_PATH = path.join(CERTS_DIR, 'tacticalboard-ca.crt');
 export const SERVER_KEY_PATH = path.join(CERTS_DIR, 'server.key');

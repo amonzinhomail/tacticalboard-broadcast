@@ -360,16 +360,30 @@ app.delete('/api/clubs/:id/players/:playerId', (req, res) => {
   res.json(club);
 });
 
-// Serve built React frontend in production
-const clientDistPath = path.resolve(__dirname, '../client/dist');
-if (fs.existsSync(clientDistPath)) {
-  app.use(express.static(clientDistPath));
-  app.get('*', (req, res, next) => {
-    if (req.path.startsWith('/api') || req.path.startsWith('/socket.io') || req.path.startsWith('/uploads')) {
+// Serve built React frontend (from embedded SEA assets when running as .exe, else from client/dist)
+const embeddedAssets = globalThis.__TB_EMBEDDED_ASSETS__ || null;
+if (embeddedAssets) {
+  app.use((req, res, next) => {
+    if (req.path.startsWith('/api') || req.path.startsWith('/socket.io') || req.path.startsWith('/uploads') || req.path === '/ca.crt' || req.path === '/download/apk') {
       return next();
     }
-    res.sendFile(path.join(clientDistPath, 'index.html'));
+    const cleanPath = req.path === '/' ? '/index.html' : req.path;
+    const asset = embeddedAssets.get(cleanPath) || embeddedAssets.get('/index.html');
+    if (!asset) return next();
+    res.setHeader('Content-Type', asset.mime);
+    res.send(asset.data);
   });
+} else {
+  const clientDistPath = path.resolve(__dirname, '../client/dist');
+  if (fs.existsSync(clientDistPath)) {
+    app.use(express.static(clientDistPath));
+    app.get('*', (req, res, next) => {
+      if (req.path.startsWith('/api') || req.path.startsWith('/socket.io') || req.path.startsWith('/uploads')) {
+        return next();
+      }
+      res.sendFile(path.join(clientDistPath, 'index.html'));
+    });
+  }
 }
 
 function clampCoord(v, min = 0.01, max = 0.99) {

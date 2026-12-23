@@ -6,9 +6,13 @@ import { fileURLToPath } from 'node:url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-export const DB_PATH = path.join(__dirname, 'tacticalboard.db');
-export const UPLOADS_DIR = path.join(__dirname, 'uploads');
+const DATA_ROOT = process.env.TB_DATA_DIR || __dirname;
+export const DB_PATH = path.join(DATA_ROOT, 'tacticalboard.db');
+export const UPLOADS_DIR = path.join(DATA_ROOT, 'uploads');
 
+if (!fs.existsSync(DATA_ROOT)) {
+  fs.mkdirSync(DATA_ROOT, { recursive: true });
+}
 if (!fs.existsSync(UPLOADS_DIR)) {
   fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 }
