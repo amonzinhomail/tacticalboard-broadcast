@@ -1019,6 +1019,14 @@ io.on('connection', (socket) => {
     persistNow();
   });
 
+  socket.on('camera:update', ({ preset }) => {
+    if (!['broadcast', 'tactical', 'behindA', 'behindB', 'corner'].includes(preset)) return;
+    const state = getState();
+    state.cameraPreset = preset;
+    io.emit('camera:updated', { preset });
+    persistNow();
+  });
+
   // Telestrator events
   socket.on('draw:live', (stroke) => {
     socket.broadcast.emit('draw:live', stroke);

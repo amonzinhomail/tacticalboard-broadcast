@@ -34,6 +34,7 @@ import {
   Box,
   CircleDot,
   UserRound,
+  Video,
 } from 'lucide-react';
 import { getSocket } from '../lib/socket.js';
 import { computeFormationPositions } from '../lib/formations.js';
@@ -231,6 +232,10 @@ export default function ControlPage() {
       setGameState((prev) => (prev ? { ...prev, backgroundMode: mode } : prev));
     };
 
+    const onCameraUpdated = ({ preset }) => {
+      setGameState((prev) => (prev ? { ...prev, cameraPreset: preset } : prev));
+    };
+
     const onDrawAdded = (stroke) => {
       setGameState((prev) => {
         if (!prev) return prev;
@@ -295,6 +300,7 @@ export default function ControlPage() {
     socket.on('club:saved', onClubSaved);
     socket.on('visibility:updated', onVisibilityUpdated);
     socket.on('background:updated', onBackgroundUpdated);
+    socket.on('camera:updated', onCameraUpdated);
     socket.on('draw:added', onDrawAdded);
     socket.on('draw:sync', onDrawSync);
     socket.on('draw:cleared', onDrawCleared);
@@ -321,6 +327,7 @@ export default function ControlPage() {
       socket.off('club:saved', onClubSaved);
       socket.off('visibility:updated', onVisibilityUpdated);
       socket.off('background:updated', onBackgroundUpdated);
+      socket.off('camera:updated', onCameraUpdated);
       socket.off('draw:added', onDrawAdded);
       socket.off('draw:sync', onDrawSync);
       socket.off('draw:cleared', onDrawCleared);
@@ -383,6 +390,11 @@ export default function ControlPage() {
   const setTokenStyle = (style) => {
     socketRef.current?.emit('visibility:update', { tokenStyle: style });
     showToast(style === 'circle' ? 'Estilo: Botões' : 'Estilo: Sprites');
+  };
+
+  const setCameraPreset = (preset, label) => {
+    socketRef.current?.emit('camera:update', { preset });
+    showToast(`Câmera vMix: ${label}`);
   };
 
   const toggleVisibility = (key) => {
@@ -1023,6 +1035,39 @@ export default function ControlPage() {
                 <CircleDot className="w-3.5 h-3.5 shrink-0" />
                 <span>Botões</span>
               </button>
+            </div>
+          </div>
+
+          {/* 3D Stadium Camera Presets for /vmix */}
+          <div className="space-y-1.5 border-t border-slate-800 pt-2.5">
+            <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              <Video className="w-3 h-3 text-sky-400" />
+              <span>Câmera 3D (vMix)</span>
+            </div>
+            <div className="grid grid-cols-1 gap-1.5">
+              {[
+                { id: 'broadcast', label: 'Câmera TV' },
+                { id: 'tactical', label: 'Tática Alta' },
+                { id: 'corner', label: 'Diagonal 3/4' },
+                { id: 'behindA', label: `Atrás ${gameState?.teams?.A?.abbr || 'Gol A'}` },
+                { id: 'behindB', label: `Atrás ${gameState?.teams?.B?.abbr || 'Gol B'}` },
+              ].map((cam) => {
+                const active = (gameState?.cameraPreset || 'broadcast') === cam.id;
+                return (
+                  <button
+                    key={cam.id}
+                    type="button"
+                    onClick={() => setCameraPreset(cam.id, cam.label)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold border text-left transition active:scale-95 cursor-pointer ${
+                      active
+                        ? 'bg-sky-500 border-sky-300 text-slate-950 shadow'
+                        : 'bg-slate-900 border-slate-800 text-slate-300 hover:bg-slate-800'
+                    }`}
+                  >
+                    {cam.label}
+                  </button>
+                );
+              })}
             </div>
           </div>
 

@@ -176,6 +176,7 @@ function createDefaultState() {
       tokenStyle: 'sprite',
     },
     backgroundMode: '3d',
+    cameraPreset: 'broadcast',
     objects: [],
     drawings: [],
     redoStack: [],
@@ -203,6 +204,9 @@ export function loadState() {
       ...createDefaultState(),
       ...stored,
       backgroundMode: '3d',
+      cameraPreset: ['broadcast', 'tactical', 'behindA', 'behindB', 'corner'].includes(stored.cameraPreset)
+        ? stored.cameraPreset
+        : 'broadcast',
       visibility: {
         ...createDefaultState().visibility,
         ...(stored.visibility || {}),
