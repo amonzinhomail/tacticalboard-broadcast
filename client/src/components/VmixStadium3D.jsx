@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
+import Hls from 'hls.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { getPlayerSpriteSheetSrc } from '../lib/sprites.js';
 import { STAGE_WIDTH, STAGE_HEIGHT, PITCH_RECT } from '../lib/pitchCoords.js';
@@ -418,14 +419,15 @@ function buildStadiumEnvironment(scene, texBundle) {
   scene.add(makeStandSide(98, PITCH_W / 2 + 9.2, Math.PI / 2));
   scene.add(makeStandSide(98, PITCH_W / 2 + 9.2, -Math.PI / 2));
 
-  // Corner filler stands + glowing Stadium Jumbotron screens (fills voids behind floodlight towers!)
+  // Corner filler stands + glowing Stadium Jumbotron screens (left & right independent materials!)
   const cornerMat = new THREE.MeshStandardMaterial({ color: 0x0f1a30, roughness: 0.9 });
-  const jumboMat = new THREE.MeshBasicMaterial({ map: jumboTex });
+  const jumboLeftMat = new THREE.MeshBasicMaterial({ map: jumboTex });
+  const jumboRightMat = new THREE.MeshBasicMaterial({ map: jumboTex });
   const jumboFrameMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4, metalness: 0.7 });
   [
-    [-64, -46, Math.PI / 4],
-    [64, -46, -Math.PI / 4],
-  ].forEach(([cx, cz, ry]) => {
+    [-64, -46, Math.PI / 4, jumboLeftMat],
+    [64, -46, -Math.PI / 4, jumboRightMat],
+  ].forEach(([cx, cz, ry, mat]) => {
     const cg = new THREE.Group();
     // Angled corner bowl wall & lower tier seating
     const backWall = new THREE.Mesh(new THREE.BoxGeometry(38, 24, 2.5), cornerMat);
@@ -439,7 +441,7 @@ function buildStadiumEnvironment(scene, texBundle) {
     // Big glowing Jumbotron / Telão screen in the upper corner
     const jFrame = new THREE.Mesh(new THREE.BoxGeometry(22, 11.2, 1.1), jumboFrameMat);
     jFrame.position.set(0, 16.5, -8.2);
-    const jScreen = new THREE.Mesh(new THREE.PlaneGeometry(20.6, 10), jumboMat);
+    const jScreen = new THREE.Mesh(new THREE.PlaneGeometry(20.6, 10), mat);
     jScreen.position.set(0, 16.5, -7.6);
     // Roof corner lid
     const cRoof = new THREE.Mesh(new THREE.PlaneGeometry(38, 18), roofMat);
@@ -491,7 +493,7 @@ function buildStadiumEnvironment(scene, texBundle) {
     scene.add(tg);
   });
 
-  return { flags };
+  return { flags, jumboLeftMat, jumboRightMat, adBoardMat: boardMat };
 }
 
 function createEquipmentMesh(obj, shadowTex) {
@@ -856,7 +858,178 @@ export default function VmixStadium3D({
     scene.add(pitchMesh);
 
     // Surrounding 3D Stadium bowl, stands, LED boards, floodlights, dugouts, goals & corner flags
-    const { flags } = buildStadiumEnvironment(scene, { netTex, adTex, jumboTex, crowdTex, skyTex, glowTex });
+    const { flags, jumboLeftMat, jumboRightMat, adBoardMat } = buildStadiumEnvironment(scene, {
+      netTex,
+      adTex,
+      jumboTex,
+      crowdTex,
+      skyTex,
+      glowTex,
+    });
+
+    // Dynamic Arena Media Controllers (Image / Video MP4 / Live HLS .m3u8 / Capture Card)
+    const mediaSlots = {};
+    let disposed = false;
+
+    function cleanupSlot(slotName) {
+      const slot = mediaSlots[slotName];
+      if (!slot) return;
+      if (slot.hls) {
+        try { slot.hls.destroy(); } catch { /* ignore */ }
+      }
+      if (slot.stream) {
+        slot.stream.getTracks().forEach((t) => t.stop());
+      }
+      if (slot.video) {
+        slot.video.pause();
+        slot.video.srcObject = null;
+        slot.video.removeAttribute('src');
+        slot.video.load();
+      }
+      if (slot.ownedTex) {
+        slot.ownedTex.dispose();
+      }
+      delete mediaSlots[slotName];
+    }
+
+    function applyTextureToSurface(surface, tex, isAdBoard = false, repeat = 3) {
+      if (isAdBoard) {
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.ClampToEdgeWrapping;
+        tex.repeat.set(Math.max(1, Math.min(6, Number(repeat) || 3)), 1);
+        adBoardMat.map = tex;
+        adBoardMat.emissiveMap = tex;
+        adBoardMat.emissive = new THREE.Color(0xd8d8d8);
+        adBoardMat.emissiveIntensity = 0.65;
+        adBoardMat.needsUpdate = true;
+      } else {
+        surface.map = tex;
+        surface.needsUpdate = true;
+      }
+    }
+
+    function updateMediaSlot(slotName, surface, cfg, fallbackFactory, isAdBoard = false) {
+      const mode = cfg?.mode || 'default';
+      const url = (cfg?.url || '').trim();
+      const deviceId = cfg?.deviceId || '';
+      const repeat = isAdBoard ? Number(cfg?.repeat) || 3 : 1;
+      const sig = JSON.stringify({
+        mode,
+        url,
+        deviceId,
+        badge: cfg?.badge,
+        title: cfg?.title,
+        subtitle: cfg?.subtitle,
+        text: cfg?.text,
+        bgColor: cfg?.bgColor,
+        accentColor: cfg?.accentColor,
+        textColor: cfg?.textColor,
+        repeat,
+      });
+
+      const current = mediaSlots[slotName];
+      if (current && current.sig === sig) {
+        return;
+      }
+      cleanupSlot(slotName);
+
+      const entry = { sig, ownedTex: null, video: null, hls: null, stream: null, repeat };
+      mediaSlots[slotName] = entry;
+
+      if (mode === 'image' && url) {
+        const loader = new THREE.TextureLoader();
+        loader.setCrossOrigin('anonymous');
+        loader.load(
+          url,
+          (tex) => {
+            if (disposed || mediaSlots[slotName] !== entry) {
+              tex.dispose();
+              return;
+            }
+            tex.colorSpace = THREE.SRGBColorSpace;
+            entry.ownedTex = tex;
+            applyTextureToSurface(surface, tex, isAdBoard, repeat);
+          },
+          undefined,
+          () => {
+            const fb = fallbackFactory();
+            entry.ownedTex = fb;
+            applyTextureToSurface(surface, fb, isAdBoard, repeat);
+          }
+        );
+        return;
+      }
+
+      if ((mode === 'video' || mode === 'hls') && url) {
+        const video = document.createElement('video');
+        video.crossOrigin = 'anonymous';
+        video.muted = true;
+        video.loop = true;
+        video.autoplay = true;
+        video.playsInline = true;
+        entry.video = video;
+
+        if (mode === 'hls' && Hls.isSupported()) {
+          const hls = new Hls({ enableWorker: true, lowLatencyMode: true });
+          hls.loadSource(url);
+          hls.attachMedia(video);
+          hls.on(Hls.Events.MANIFEST_PARSED, () => video.play().catch(() => {}));
+          entry.hls = hls;
+        } else {
+          video.src = url;
+          video.play().catch(() => {});
+        }
+
+        const vTex = new THREE.VideoTexture(video);
+        vTex.colorSpace = THREE.SRGBColorSpace;
+        vTex.minFilter = THREE.LinearFilter;
+        vTex.magFilter = THREE.LinearFilter;
+        entry.ownedTex = vTex;
+        applyTextureToSurface(surface, vTex, isAdBoard, repeat);
+        return;
+      }
+
+      if (mode === 'camera' && navigator.mediaDevices?.getUserMedia) {
+        const constraints = {
+          video: deviceId ? { deviceId: { exact: deviceId } } : true,
+          audio: false,
+        };
+        navigator.mediaDevices
+          .getUserMedia(constraints)
+          .then((stream) => {
+            if (disposed || mediaSlots[slotName] !== entry) {
+              stream.getTracks().forEach((t) => t.stop());
+              return;
+            }
+            const video = document.createElement('video');
+            video.muted = true;
+            video.autoplay = true;
+            video.playsInline = true;
+            video.srcObject = stream;
+            video.play().catch(() => {});
+            entry.stream = stream;
+            entry.video = video;
+
+            const vTex = new THREE.VideoTexture(video);
+            vTex.colorSpace = THREE.SRGBColorSpace;
+            vTex.minFilter = THREE.LinearFilter;
+            vTex.magFilter = THREE.LinearFilter;
+            entry.ownedTex = vTex;
+            applyTextureToSurface(surface, vTex, isAdBoard, repeat);
+          })
+          .catch(() => {
+            const fb = fallbackFactory();
+            entry.ownedTex = fb;
+            applyTextureToSurface(surface, fb, isAdBoard, repeat);
+          });
+        return;
+      }
+
+      // Default procedural broadcast text texture with custom colors/text
+      const tex = fallbackFactory();
+      entry.ownedTex = tex;
+      applyTextureToSurface(surface, tex, isAdBoard, repeat);
+    }
 
     // Ground Telestrator Drawing Overlay Canvas (aligned 1:1 with STAGE coords!)
     const drawCanvas = document.createElement('canvas');
@@ -1162,8 +1335,36 @@ export default function VmixStadium3D({
       lastTime = now;
       const lerpFactor = 1 - Math.pow(0.0018, dt / 16.666);
 
-      // Gentle scrolling LED perimeter ad boards & waving corner flags
-      adTex.offset.x = (now * 0.000035) % 1;
+      // Sync custom arena media (Jumbotrons & LED commercial boards) + live scroll speed
+      const gsMedia = stateRef.current?.arenaMedia;
+      if (gsMedia) {
+        const leftCfg = gsMedia.jumbotronLeft || { mode: 'default' };
+        const rightCfg =
+          !gsMedia.jumbotronRight || gsMedia.jumbotronRight.mode === 'same'
+            ? leftCfg
+            : gsMedia.jumbotronRight;
+        const adCfg = gsMedia.adBoards || { mode: 'default', scrollSpeed: 1, repeat: 3 };
+
+        updateMediaSlot('left', jumboLeftMat, leftCfg, () => createJumbotronTexture(leftCfg), false);
+        // Mirror left texture directly if mode === 'same' and left already has a live Video/Image texture!
+        if (!gsMedia.jumbotronRight || gsMedia.jumbotronRight.mode === 'same') {
+          if (mediaSlots.right) cleanupSlot('right');
+          if (jumboRightMat.map !== jumboLeftMat.map) {
+            jumboRightMat.map = jumboLeftMat.map;
+            jumboRightMat.needsUpdate = true;
+          }
+        } else {
+          updateMediaSlot('right', jumboRightMat, rightCfg, () => createJumbotronTexture(rightCfg), false);
+        }
+        updateMediaSlot('ads', adBoardMat, adCfg, () => createAdBoardTexture(adCfg), true);
+
+        const speed = Number(adCfg.scrollSpeed ?? 1);
+        if (adBoardMat.map && speed > 0) {
+          adBoardMat.map.offset.x = (now * 0.000035 * speed) % 1;
+        }
+      } else {
+        adTex.offset.x = (now * 0.000035) % 1;
+      }
       for (let i = 0; i < flags.length; i++) {
         flags[i].rotation.y = Math.sin(now * 0.004 + i) * 0.25;
       }
@@ -1401,6 +1602,10 @@ export default function VmixStadium3D({
     rafId = requestAnimationFrame(animate);
 
     return () => {
+      disposed = true;
+      cleanupSlot('left');
+      cleanupSlot('right');
+      cleanupSlot('ads');
       cancelAnimationFrame(rafId);
       ro.disconnect();
       if (controls) controls.dispose();

@@ -150,6 +150,51 @@ function seedDefaultCustomFormations() {
   });
 }
 
+export const DEFAULT_ARENA_MEDIA = {
+  jumbotronLeft: {
+    mode: 'default', // 'default' | 'image' | 'video' | 'hls' | 'camera'
+    url: '',
+    deviceId: '',
+    badge: '● AO VIVO',
+    title: 'TACTICALBOARD',
+    subtitle: 'BROADCAST STUDIO 3D',
+    bgColor: '#091a36',
+    accentColor: '#38bdf8',
+    textColor: '#ffffff',
+  },
+  jumbotronRight: {
+    mode: 'same', // 'same' | 'default' | 'image' | 'video' | 'hls' | 'camera'
+    url: '',
+    deviceId: '',
+    badge: '● AO VIVO',
+    title: 'TACTICALBOARD',
+    subtitle: 'BROADCAST STUDIO 3D',
+    bgColor: '#091a36',
+    accentColor: '#38bdf8',
+    textColor: '#ffffff',
+  },
+  adBoards: {
+    mode: 'default', // 'default' | 'image' | 'video' | 'hls' | 'camera'
+    url: '',
+    deviceId: '',
+    text: 'TACTICALBOARD • BROADCAST LIVE • ANÁLISE TÁTICA •',
+    bgColor: '#071426',
+    accentColor: '#10b981',
+    textColor: '#f8fafc',
+    scrollSpeed: 1, // 0 = parado, 0.5..3
+    repeat: 3,
+  },
+};
+
+export function mergeArenaMedia(base, patch = {}) {
+  const src = base || DEFAULT_ARENA_MEDIA;
+  return {
+    jumbotronLeft: { ...DEFAULT_ARENA_MEDIA.jumbotronLeft, ...(src.jumbotronLeft || {}), ...(patch.jumbotronLeft || {}) },
+    jumbotronRight: { ...DEFAULT_ARENA_MEDIA.jumbotronRight, ...(src.jumbotronRight || {}), ...(patch.jumbotronRight || {}) },
+    adBoards: { ...DEFAULT_ARENA_MEDIA.adBoards, ...(src.adBoards || {}), ...(patch.adBoards || {}) },
+  };
+}
+
 function createDefaultState() {
   const clubs = listClubs();
   const clubA = getClubById('club-crb') || clubs[0];
@@ -178,6 +223,7 @@ function createDefaultState() {
     backgroundMode: '3d',
     cameraPreset: 'broadcast',
     cameraPose: null,
+    arenaMedia: mergeArenaMedia(DEFAULT_ARENA_MEDIA),
     objects: [],
     drawings: [],
     redoStack: [],
@@ -212,6 +258,7 @@ export function loadState() {
         stored.cameraPose && Array.isArray(stored.cameraPose.pos) && Array.isArray(stored.cameraPose.look)
           ? stored.cameraPose
           : null,
+      arenaMedia: mergeArenaMedia(stored.arenaMedia),
       visibility: {
         ...createDefaultState().visibility,
         ...(stored.visibility || {}),

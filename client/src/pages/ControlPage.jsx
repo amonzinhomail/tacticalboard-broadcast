@@ -36,6 +36,7 @@ import {
   UserRound,
   Video,
   BoxSelect,
+  Settings2,
 } from 'lucide-react';
 import { getSocket } from '../lib/socket.js';
 import { computeFormationPositions } from '../lib/formations.js';
@@ -66,7 +67,7 @@ const STROKE_COLORS = [
   { id: 'green', hex: '#22c55e', label: 'Verde' },
 ];
 
-export default function ControlPage() {
+export default function ControlPage({ onNavigate }) {
   const [gameState, setGameState] = useState(null);
   const [clubs, setClubs] = useState([]);
   const [connected, setConnected] = useState(false);
@@ -246,6 +247,10 @@ export default function ControlPage() {
       setRemoteCameraSeq((s) => s + 1);
     };
 
+    const onArenaMediaUpdated = (arenaMedia) => {
+      setGameState((prev) => (prev ? { ...prev, arenaMedia } : prev));
+    };
+
     const onDrawAdded = (stroke) => {
       setGameState((prev) => {
         if (!prev) return prev;
@@ -312,6 +317,7 @@ export default function ControlPage() {
     socket.on('background:updated', onBackgroundUpdated);
     socket.on('camera:updated', onCameraUpdated);
     socket.on('camera:poseUpdated', onCameraPoseUpdated);
+    socket.on('arenaMedia:updated', onArenaMediaUpdated);
     socket.on('draw:added', onDrawAdded);
     socket.on('draw:sync', onDrawSync);
     socket.on('draw:cleared', onDrawCleared);
@@ -340,6 +346,7 @@ export default function ControlPage() {
       socket.off('background:updated', onBackgroundUpdated);
       socket.off('camera:updated', onCameraUpdated);
       socket.off('camera:poseUpdated', onCameraPoseUpdated);
+      socket.off('arenaMedia:updated', onArenaMediaUpdated);
       socket.off('draw:added', onDrawAdded);
       socket.off('draw:sync', onDrawSync);
       socket.off('draw:cleared', onDrawCleared);
@@ -692,6 +699,15 @@ export default function ControlPage() {
           >
             <Trash2 className="w-4 h-4" />
             <span className="hidden sm:inline">Limpar</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => (onNavigate ? onNavigate('/config') : (window.location.href = '/config'))}
+            className="p-1.5 sm:p-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-emerald-300 border border-slate-700 cursor-pointer"
+            title="Configurar Telões & Comerciais (/config)"
+          >
+            <Settings2 className="w-4 h-4" />
           </button>
 
           <button

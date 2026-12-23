@@ -2,11 +2,13 @@ import { useEffect, useState } from 'react';
 import ControlPage from './pages/ControlPage.jsx';
 import VmixPage from './pages/VmixPage.jsx';
 import LandingPage from './pages/LandingPage.jsx';
+import ConfigPage from './pages/ConfigPage.jsx';
 
 function getRoute() {
   const path = window.location.pathname.toLowerCase().replace(/\/+$/, '') || '/';
   if (path === '/vmix') return 'vmix';
   if (path === '/control') return 'control';
+  if (path === '/config') return 'config';
   return 'landing';
 }
 
@@ -29,6 +31,9 @@ export default function App() {
   }
   if (route === 'control') {
     return <ControlPage onNavigate={navigate} />;
+  }
+  if (route === 'config') {
+    return <ConfigPage onNavigate={navigate} />;
   }
   return <LandingPage onNavigate={navigate} />;
 }

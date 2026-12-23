@@ -163,21 +163,29 @@ export function createNetTexture() {
   return tex;
 }
 
-export function createAdBoardTexture() {
+export function createAdBoardTexture(cfg = {}) {
   const W = 1024;
   const H = 96;
+  const bgColor = cfg.bgColor || '#071426';
+  const accentColor = cfg.accentColor || '#10b981';
+  const textColor = cfg.textColor || '#f8fafc';
+  const rawText = (cfg.text || 'TACTICALBOARD • BROADCAST LIVE • ANÁLISE TÁTICA •').trim();
+  const repeat = Math.max(1, Math.min(6, Number(cfg.repeat) || 3));
+
   const { canvas, ctx } = makeCanvas(W, H);
-  const bg = ctx.createLinearGradient(0, 0, W, 0);
-  bg.addColorStop(0, '#071426');
-  bg.addColorStop(0.25, '#0c2340');
-  bg.addColorStop(0.5, '#063322');
-  bg.addColorStop(0.75, '#0c2340');
-  bg.addColorStop(1, '#071426');
-  ctx.fillStyle = bg;
+  ctx.fillStyle = bgColor;
+  ctx.fillRect(0, 0, W, H);
+
+  // Subtle horizontal gradient sheen
+  const sheen = ctx.createLinearGradient(0, 0, W, 0);
+  sheen.addColorStop(0, 'rgba(255,255,255,0)');
+  sheen.addColorStop(0.5, 'rgba(255,255,255,0.08)');
+  sheen.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = sheen;
   ctx.fillRect(0, 0, W, H);
 
   // Top & bottom glowing LED rails
-  ctx.fillStyle = '#10b981';
+  ctx.fillStyle = accentColor;
   ctx.fillRect(0, 0, W, 7);
   ctx.fillStyle = '#facc15';
   ctx.fillRect(0, H - 7, W, 7);
@@ -186,16 +194,26 @@ export function createAdBoardTexture() {
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
 
-  const segments = [
-    { text: 'TACTICALBOARD', color: '#f8fafc' },
-    { text: '•', color: '#facc15' },
-    { text: 'BROADCAST LIVE', color: '#34d399' },
-    { text: '•', color: '#facc15' },
-    { text: 'ANÁLISE TÁTICA', color: '#38bdf8' },
-    { text: '•', color: '#facc15' },
-  ];
+  const parts = rawText.split('•').map((s) => s.trim()).filter(Boolean);
+  const segments = [];
+  parts.forEach((p) => {
+    segments.push({ text: p, color: textColor });
+    segments.push({ text: '•', color: '#facc15' });
+  });
+  if (segments.length === 0) {
+    segments.push({ text: 'TACTICALBOARD', color: textColor });
+  }
+
+  // Dynamically scale down font if text is very long so it never clips across tile seam
+  let fontSize = 32;
   const gap = 24;
-  const totalW = segments.reduce((sum, s) => sum + ctx.measureText(s.text).width + gap, 0);
+  let totalW = 0;
+  for (; fontSize >= 18; fontSize -= 2) {
+    ctx.font = `900 ${fontSize}px "Segoe UI", system-ui, sans-serif`;
+    totalW = segments.reduce((sum, s) => sum + ctx.measureText(s.text).width + gap, 0);
+    if (totalW <= W - 16) break;
+  }
+
   let x = (W - totalW) / 2 + gap / 2;
   segments.forEach((seg) => {
     ctx.fillStyle = seg.color;
@@ -206,23 +224,29 @@ export function createAdBoardTexture() {
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.ClampToEdgeWrapping;
-  tex.repeat.set(3, 1);
+  tex.repeat.set(repeat, 1);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
-export function createJumbotronTexture() {
+export function createJumbotronTexture(cfg = {}) {
   const W = 512;
   const H = 256;
+  const bgColor = cfg.bgColor || '#091a36';
+  const accentColor = cfg.accentColor || '#38bdf8';
+  const textColor = cfg.textColor || '#ffffff';
+  const badge = (cfg.badge ?? '● AO VIVO').trim();
+  const title = (cfg.title ?? 'TACTICALBOARD').trim();
+  const subtitle = (cfg.subtitle ?? 'BROADCAST STUDIO 3D').trim();
+
   const { canvas, ctx } = makeCanvas(W, H);
   const bg = ctx.createLinearGradient(0, 0, W, H);
-  bg.addColorStop(0, '#091a36');
-  bg.addColorStop(0.5, '#0b2545');
-  bg.addColorStop(1, '#072a22');
+  bg.addColorStop(0, bgColor);
+  bg.addColorStop(1, '#061529');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, W, H);
 
-  ctx.strokeStyle = '#38bdf8';
+  ctx.strokeStyle = accentColor;
   ctx.lineWidth = 8;
   ctx.strokeRect(8, 8, W - 16, H - 16);
 
@@ -233,17 +257,21 @@ export function createJumbotronTexture() {
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#facc15';
-  ctx.font = '900 28px "Segoe UI", system-ui, sans-serif';
-  ctx.fillText('● AO VIVO', W / 2, 74);
-
-  ctx.fillStyle = '#ffffff';
-  ctx.font = '900 48px "Segoe UI", system-ui, sans-serif';
-  ctx.fillText('TACTICALBOARD', W / 2, 134);
-
-  ctx.fillStyle = '#34d399';
-  ctx.font = '800 24px "Segoe UI", system-ui, sans-serif';
-  ctx.fillText('BROADCAST STUDIO 3D', W / 2, 186);
+  if (badge) {
+    ctx.fillStyle = '#facc15';
+    ctx.font = '900 28px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText(badge, W / 2, 74, W - 56);
+  }
+  if (title) {
+    ctx.fillStyle = textColor;
+    ctx.font = '900 46px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText(title, W / 2, 134, W - 48);
+  }
+  if (subtitle) {
+    ctx.fillStyle = '#34d399';
+    ctx.font = '800 24px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText(subtitle, W / 2, 186, W - 56);
+  }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;

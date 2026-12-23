@@ -36,6 +36,7 @@ import {
   resetState,
   addCustomFormationToState,
   deleteCustomFormationFromState,
+  mergeArenaMedia,
 } from './stateManager.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -51,7 +52,9 @@ const app = express();
 app.use(cors());
 app.use(express.json({ limit: '12mb' }));
 
-// Serve uploaded team logos / crests as static files
+// Serve uploaded team logos / crests and arena media as static files
+const ARENA_MEDIA_DIR = path.join(UPLOADS_DIR, 'arena');
+if (!fs.existsSync(ARENA_MEDIA_DIR)) fs.mkdirSync(ARENA_MEDIA_DIR, { recursive: true });
 app.use('/uploads', express.static(UPLOADS_DIR));
 
 const httpServer = http.createServer(app);
@@ -254,6 +257,108 @@ app.get('/download/apk', (_req, res) => {
 
 app.get('/api/state', (_req, res) => {
   res.json(getState());
+});
+
+// Arena Media (Jumbotrons & LED Ad Boards) REST API
+const ALLOWED_MEDIA_EXTS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.mp4', '.webm', '.mov']);
+const VIDEO_EXTS = new Set(['.mp4', '.webm', '.mov']);
+
+function listArenaMediaFiles() {
+  if (!fs.existsSync(ARENA_MEDIA_DIR)) return [];
+  return fs
+    .readdirSync(ARENA_MEDIA_DIR)
+    .filter((name) => ALLOWED_MEDIA_EXTS.has(path.extname(name).toLowerCase()))
+    .map((name) => {
+      const full = path.join(ARENA_MEDIA_DIR, name);
+      const st = fs.statSync(full);
+      const ext = path.extname(name).toLowerCase();
+      return {
+        filename: name,
+        url: `/uploads/arena/${encodeURIComponent(name)}`,
+        kind: VIDEO_EXTS.has(ext) ? 'video' : 'image',
+        size: st.size,
+        mtime: st.mtimeMs,
+      };
+    })
+    .sort((a, b) => b.mtime - a.mtime);
+}
+
+app.get('/api/arena-media', (_req, res) => {
+  res.json({
+    config: getState().arenaMedia,
+    files: listArenaMediaFiles(),
+  });
+});
+
+app.put('/api/arena-media/state', (req, res) => {
+  const state = getState();
+  state.arenaMedia = mergeArenaMedia(state.arenaMedia, req.body || {});
+  io.emit('arenaMedia:updated', state.arenaMedia);
+  persistNow();
+  res.json({ ok: true, config: state.arenaMedia });
+});
+
+app.post('/api/arena-media/upload', (req, res) => {
+  const rawName = decodeURIComponent(String(req.headers['x-file-name'] || 'media.png'));
+  const ext = path.extname(rawName).toLowerCase();
+  if (!ALLOWED_MEDIA_EXTS.has(ext)) {
+    return res.status(400).json({ error: `Formato não suportado (${ext || 'desconhecido'}). Use PNG, JPG, WEBP, GIF, MP4, WEBM ou MOV.` });
+  }
+  const base = path
+    .basename(rawName, ext)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-zA-Z0-9_-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40) || 'midia';
+  const filename = `${Date.now()}-${base}${ext}`;
+  const outPath = path.join(ARENA_MEDIA_DIR, filename);
+
+  const MAX_BYTES = 200 * 1024 * 1024; // 200 MB
+  let bytes = 0;
+  let aborted = false;
+  const ws = fs.createWriteStream(outPath);
+
+  req.on('data', (chunk) => {
+    bytes += chunk.length;
+    if (bytes > MAX_BYTES && !aborted) {
+      aborted = true;
+      ws.destroy();
+      fs.rmSync(outPath, { force: true });
+      res.status(413).json({ error: 'Arquivo muito grande (limite 200 MB).' });
+      req.destroy();
+    }
+  });
+  req.on('error', () => {
+    if (!aborted) {
+      aborted = true;
+      ws.destroy();
+      fs.rmSync(outPath, { force: true });
+      if (!res.headersSent) res.status(500).json({ error: 'Erro no upload.' });
+    }
+  });
+  ws.on('finish', () => {
+    if (aborted) return;
+    const item = {
+      filename,
+      url: `/uploads/arena/${encodeURIComponent(filename)}`,
+      kind: VIDEO_EXTS.has(ext) ? 'video' : 'image',
+      size: bytes,
+      mtime: Date.now(),
+    };
+    res.json({ ok: true, file: item, files: listArenaMediaFiles() });
+  });
+  req.pipe(ws);
+});
+
+app.delete('/api/arena-media/:filename', (req, res) => {
+  const safe = path.basename(decodeURIComponent(req.params.filename || ''));
+  const target = path.join(ARENA_MEDIA_DIR, safe);
+  if (!safe || !fs.existsSync(target)) {
+    return res.status(404).json({ error: 'Arquivo não encontrado.' });
+  }
+  fs.rmSync(target, { force: true });
+  res.json({ ok: true, files: listArenaMediaFiles() });
 });
 
 // SQLite Clubs Library CRUD API
@@ -1045,6 +1150,13 @@ io.on('connection', (socket) => {
     const state = getState();
     state.cameraPose = cleanPose;
     socket.broadcast.emit('camera:poseUpdated', { pose: cleanPose });
+  });
+
+  socket.on('arenaMedia:update', (patch) => {
+    const state = getState();
+    state.arenaMedia = mergeArenaMedia(state.arenaMedia, patch || {});
+    io.emit('arenaMedia:updated', state.arenaMedia);
+    persistNow();
   });
 
   // Telestrator events

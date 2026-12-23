@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Tablet, Tv, Copy, Check, Radio, ArrowRight } from 'lucide-react';
+import { Tablet, Tv, Copy, Check, Radio, ArrowRight, Settings2 } from 'lucide-react';
 
 export default function LandingPage({ onNavigate }) {
   const [network, setNetwork] = useState(null);
@@ -114,6 +114,28 @@ export default function LandingPage({ onNavigate }) {
             </button>
           </div>
         </div>
+
+        {/* Arena Config Shortcut */}
+        <button
+          type="button"
+          onClick={() => onNavigate('/config')}
+          className="w-full flex items-center justify-between gap-3 px-5 py-3.5 rounded-2xl bg-[#0c1425] border border-slate-700/70 hover:border-emerald-400/50 text-left transition cursor-pointer shadow-xl"
+        >
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/35 flex items-center justify-center text-emerald-400">
+              <Settings2 className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="font-display font-bold text-lg uppercase tracking-wide text-white leading-tight">
+                Configurar Telões & Comerciais (/config)
+              </div>
+              <div className="text-xs text-slate-400">
+                Troque as telas do estádio e as placas LED por imagem, vídeo MP4, stream ao vivo (HLS) ou placa de captura.
+              </div>
+            </div>
+          </div>
+          <ArrowRight className="w-5 h-5 text-emerald-400 shrink-0" />
+        </button>
 
         {/* Detected Network IPs */}
         {network?.ips?.length > 0 && (

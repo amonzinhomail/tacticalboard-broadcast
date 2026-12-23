@@ -101,6 +101,10 @@ export default function VmixPage() {
       setRemoteCameraSeq((s) => s + 1);
     };
 
+    const onArenaMediaUpdated = (arenaMedia) => {
+      setGameState((prev) => (prev ? { ...prev, arenaMedia } : prev));
+    };
+
     const onDrawLive = (stroke) => setLiveStroke(stroke);
     const onDrawAdded = (stroke) => {
       setLiveStroke(null);
@@ -140,6 +144,7 @@ export default function VmixPage() {
     socket.on('visibility:updated', onVisibilityUpdated);
     socket.on('camera:updated', onCameraUpdated);
     socket.on('camera:poseUpdated', onCameraPoseUpdated);
+    socket.on('arenaMedia:updated', onArenaMediaUpdated);
     socket.on('draw:live', onDrawLive);
     socket.on('draw:added', onDrawAdded);
     socket.on('draw:sync', onDrawSync);
@@ -161,6 +166,7 @@ export default function VmixPage() {
       socket.off('visibility:updated', onVisibilityUpdated);
       socket.off('camera:updated', onCameraUpdated);
       socket.off('camera:poseUpdated', onCameraPoseUpdated);
+      socket.off('arenaMedia:updated', onArenaMediaUpdated);
       socket.off('draw:live', onDrawLive);
       socket.off('draw:added', onDrawAdded);
       socket.off('draw:sync', onDrawSync);
