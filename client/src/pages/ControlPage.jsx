@@ -35,10 +35,12 @@ import {
   CircleDot,
   UserRound,
   Video,
+  BoxSelect,
 } from 'lucide-react';
 import { getSocket } from '../lib/socket.js';
 import { computeFormationPositions } from '../lib/formations.js';
 import TacticalStage from '../components/TacticalStage.jsx';
+import VmixStadium3D from '../components/VmixStadium3D.jsx';
 import TeamManagerModal from '../components/TeamManagerModal.jsx';
 import FormationDrawer from '../components/FormationDrawer.jsx';
 import AnimationTimeline from '../components/AnimationTimeline.jsx';
@@ -86,6 +88,7 @@ export default function ControlPage() {
   const [showObjects, setShowObjects] = useState(false);
   const [showGhostTrails, setShowGhostTrails] = useState(true);
   const [selectedObjectId, setSelectedObjectId] = useState(null);
+  const [viewMode, setViewMode] = useState('2d'); // '2d' | '3d' (interactive 3D Real stadium preview!)
 
   // UI Panels (right options panel starts hidden by default — click to open)
   const [leftOpen, setLeftOpen] = useState(true);
@@ -232,8 +235,12 @@ export default function ControlPage() {
       setGameState((prev) => (prev ? { ...prev, backgroundMode: mode } : prev));
     };
 
-    const onCameraUpdated = ({ preset }) => {
-      setGameState((prev) => (prev ? { ...prev, cameraPreset: preset } : prev));
+    const onCameraUpdated = ({ preset, pose }) => {
+      setGameState((prev) => (prev ? { ...prev, cameraPreset: preset, cameraPose: pose ?? null } : prev));
+    };
+
+    const onCameraPoseUpdated = ({ pose }) => {
+      setGameState((prev) => (prev ? { ...prev, cameraPose: pose } : prev));
     };
 
     const onDrawAdded = (stroke) => {
@@ -301,6 +308,7 @@ export default function ControlPage() {
     socket.on('visibility:updated', onVisibilityUpdated);
     socket.on('background:updated', onBackgroundUpdated);
     socket.on('camera:updated', onCameraUpdated);
+    socket.on('camera:poseUpdated', onCameraPoseUpdated);
     socket.on('draw:added', onDrawAdded);
     socket.on('draw:sync', onDrawSync);
     socket.on('draw:cleared', onDrawCleared);
@@ -328,6 +336,7 @@ export default function ControlPage() {
       socket.off('visibility:updated', onVisibilityUpdated);
       socket.off('background:updated', onBackgroundUpdated);
       socket.off('camera:updated', onCameraUpdated);
+      socket.off('camera:poseUpdated', onCameraPoseUpdated);
       socket.off('draw:added', onDrawAdded);
       socket.off('draw:sync', onDrawSync);
       socket.off('draw:cleared', onDrawCleared);
@@ -388,14 +397,24 @@ export default function ControlPage() {
   }, []);
 
   const setTokenStyle = (style) => {
+    setGameState((prev) =>
+      prev ? { ...prev, visibility: { ...prev.visibility, tokenStyle: style } } : prev
+    );
     socketRef.current?.emit('visibility:update', { tokenStyle: style });
-    showToast(style === 'circle' ? 'Estilo: Botões' : 'Estilo: Sprites');
+    const labels = { sprite: 'Sprites', circle: 'Botões', '3d': 'Bonecos 3D' };
+    showToast(`Estilo: ${labels[style] || style}`);
   };
 
   const setCameraPreset = (preset, label) => {
+    setGameState((prev) => (prev ? { ...prev, cameraPreset: preset, cameraPose: null } : prev));
     socketRef.current?.emit('camera:update', { preset });
-    showToast(`Câmera vMix: ${label}`);
+    showToast(`Câmera 3D: ${label}`);
   };
+
+  const handleCameraPoseChange = useCallback((pose) => {
+    setGameState((prev) => (prev ? { ...prev, cameraPreset: prev.cameraPreset, cameraPose: pose } : prev));
+    socketRef.current?.emit('camera:pose', pose);
+  }, []);
 
   const toggleVisibility = (key) => {
     if (!gameState) return;
@@ -524,6 +543,27 @@ export default function ControlPage() {
 
         {/* Center: Primary Quick Actions */}
         <div className="flex items-center gap-1 sm:gap-1.5 lg:gap-2 shrink-0">
+          {/* 2D / 3D Real View Mode Toggle */}
+          <button
+            type="button"
+            onClick={() => {
+              setViewMode((v) => {
+                const next = v === '3d' ? '2d' : '3d';
+                showToast(next === '3d' ? 'Visualização: 3D Real (Estádio)' : 'Visualização: 2D (Precisão)');
+                return next;
+              });
+            }}
+            className={`flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 sm:py-2 rounded-xl text-xs font-extrabold transition active:scale-95 cursor-pointer ${
+              viewMode === '3d'
+                ? 'bg-sky-500 text-slate-950 shadow-lg shadow-sky-900/40'
+                : 'bg-slate-800/90 hover:bg-slate-700 text-sky-300 border border-sky-500/40'
+            }`}
+            title="Alternar entre Campo 2D e Estádio 3D Real interativo"
+          >
+            <Video className="w-4 h-4" />
+            <span className="hidden sm:inline">{viewMode === '3d' ? 'Voltar 2D' : '3D Real'}</span>
+          </button>
+
           {/* Keyframe Animation Studio & Objects Buttons */}
           <button
             type="button"
@@ -854,77 +894,96 @@ export default function ControlPage() {
           </div>
         </aside>
 
-        {/* Center Interactive Tactical Pitch */}
+        {/* Center Interactive Tactical Pitch (2D precision OR live 3D Real stadium with OrbitControls!) */}
         <main className="flex-1 min-w-0 min-h-0 flex items-center justify-center p-1 sm:p-2 lg:p-3 bg-[radial-gradient(circle_at_center,#101a2e_0%,#060a12_100%)] overflow-hidden relative">
-          {/* Active Tool Hint Pill (hidden on very short tablet viewports to maximize pitch) */}
-          <div className="hidden lg:flex absolute top-2 left-1/2 -translate-x-1/2 z-30 pointer-events-none items-center gap-2 px-3 py-1 rounded-full bg-slate-950/75 border border-slate-700/60 text-[10px] font-semibold text-slate-300 backdrop-blur">
-            <span
-              className="w-2 h-2 rounded-full"
-              style={{ background: activeTool === 'select' ? '#22c55e' : strokeColor }}
-            />
-            {activeTool === 'select'
-              ? 'Modo Mover — arraste jogadores ou a bola'
-              : activeTool === 'polygon'
-              ? 'Zona — toque para criar vértices e feche a área'
-              : activeTool === 'eraser'
-              ? 'Borracha — toque ou deslize sobre um desenho'
-              : `Telestrator: ${DRAWING_TOOLS.find((t) => t.id === activeTool)?.label}`}
-          </div>
+          {viewMode === '3d' ? (
+            <div className="relative w-full h-full rounded-xl overflow-hidden border border-sky-500/35 shadow-2xl">
+              <VmixStadium3D
+                gameState={gameState}
+                drawingsFading={drawingsFading}
+                tweenSignal={tweenSignal}
+                substituteHighlightId={substituteHighlightId}
+                enableOrbitControls={true}
+                onCameraPoseChange={handleCameraPoseChange}
+              />
+              <div className="absolute top-3 left-3 pointer-events-none flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-950/80 border border-sky-400/40 text-[11px] font-bold text-sky-200 backdrop-blur">
+                <span className="w-2 h-2 rounded-full bg-sky-400 animate-pulse" />
+                3D Real — arraste para girar • scroll/pinça para zoom (sincroniza com vMix)
+              </div>
+            </div>
+          ) : (
+            <>
+              {/* Active Tool Hint Pill (hidden on very short tablet viewports to maximize pitch) */}
+              <div className="hidden lg:flex absolute top-2 left-1/2 -translate-x-1/2 z-30 pointer-events-none items-center gap-2 px-3 py-1 rounded-full bg-slate-950/75 border border-slate-700/60 text-[10px] font-semibold text-slate-300 backdrop-blur">
+                <span
+                  className="w-2 h-2 rounded-full"
+                  style={{ background: activeTool === 'select' ? '#22c55e' : strokeColor }}
+                />
+                {activeTool === 'select'
+                  ? 'Modo Mover — arraste jogadores ou a bola'
+                  : activeTool === 'polygon'
+                  ? 'Zona — toque para criar vértices e feche a área'
+                  : activeTool === 'eraser'
+                  ? 'Borracha — toque ou deslize sobre um desenho'
+                  : `Telestrator: ${DRAWING_TOOLS.find((t) => t.id === activeTool)?.label}`}
+              </div>
 
-          <div
-            className="w-full h-full flex items-center justify-center min-w-0 min-h-0"
-            style={{
-              backgroundImage:
-                bgMode === 'alpha'
-                  ? 'linear-gradient(45deg, rgba(255,255,255,0.06) 25%, transparent 25%), linear-gradient(-45deg, rgba(255,255,255,0.06) 25%, transparent 25%), linear-gradient(45deg, transparent 75%, rgba(255,255,255,0.06) 75%), linear-gradient(-45deg, transparent 75%, rgba(255,255,255,0.06) 75%)'
-                  : 'none',
-              backgroundSize: '24px 24px',
-              backgroundPosition: '0 0, 0 12px, 12px -12px, -12px 0px',
-              borderRadius: '10px',
-            }}
-          >
-            <TacticalStage
-              gameState={gameState}
-              interactive={true}
-              activeTool={activeTool}
-              strokeColor={strokeColor}
-              strokeWidth={strokeWidth}
-              curveFlip={curveFlip}
-              drawingsFading={drawingsFading}
-              tweenSignal={tweenSignal}
-              substituteHighlightId={substituteHighlightId}
-              showGhostTrails={showGhostTrails}
-              selectedObjectId={selectedObjectId}
-              onSelectObject={setSelectedObjectId}
-              onPlayerMove={handlePlayerMove}
-              onPlayerMoveEnd={handlePlayerMoveEnd}
-              onBallMove={handleBallMove}
-              onBallMoveEnd={handleBallMoveEnd}
-              onObjectMove={(id, x, y) => socketRef.current?.emit('object:move', { id, x, y })}
-              onObjectMoveEnd={(id, x, y) => {
-                setGameState((prev) =>
-                  prev
-                    ? { ...prev, objects: (prev.objects || []).map((o) => (o.id === id ? { ...o, x, y } : o)) }
-                    : prev
-                );
-                socketRef.current?.emit('object:move:end', { id, x, y });
-              }}
-              onRotateObject={(obj) => {
-                socketRef.current?.emit('object:update', {
-                  id: obj.id,
-                  patch: { rotation: ((obj.rotation || 0) + 45) % 360 },
-                });
-              }}
-              onRemoveObject={(id) => {
-                setSelectedObjectId(null);
-                socketRef.current?.emit('object:remove', { id });
-                showToast('Objeto removido');
-              }}
-              onLiveStroke={handleLiveStroke}
-              onCommitStroke={handleCommitStroke}
-              onEraseStroke={handleEraseStroke}
-            />
-          </div>
+              <div
+                className="w-full h-full flex items-center justify-center min-w-0 min-h-0"
+                style={{
+                  backgroundImage:
+                    bgMode === 'alpha'
+                      ? 'linear-gradient(45deg, rgba(255,255,255,0.06) 25%, transparent 25%), linear-gradient(-45deg, rgba(255,255,255,0.06) 25%, transparent 25%), linear-gradient(45deg, transparent 75%, rgba(255,255,255,0.06) 75%), linear-gradient(-45deg, transparent 75%, rgba(255,255,255,0.06) 75%)'
+                      : 'none',
+                  backgroundSize: '24px 24px',
+                  backgroundPosition: '0 0, 0 12px, 12px -12px, -12px 0px',
+                  borderRadius: '10px',
+                }}
+              >
+                <TacticalStage
+                  gameState={gameState}
+                  interactive={true}
+                  activeTool={activeTool}
+                  strokeColor={strokeColor}
+                  strokeWidth={strokeWidth}
+                  curveFlip={curveFlip}
+                  drawingsFading={drawingsFading}
+                  tweenSignal={tweenSignal}
+                  substituteHighlightId={substituteHighlightId}
+                  showGhostTrails={showGhostTrails}
+                  selectedObjectId={selectedObjectId}
+                  onSelectObject={setSelectedObjectId}
+                  onPlayerMove={handlePlayerMove}
+                  onPlayerMoveEnd={handlePlayerMoveEnd}
+                  onBallMove={handleBallMove}
+                  onBallMoveEnd={handleBallMoveEnd}
+                  onObjectMove={(id, x, y) => socketRef.current?.emit('object:move', { id, x, y })}
+                  onObjectMoveEnd={(id, x, y) => {
+                    setGameState((prev) =>
+                      prev
+                        ? { ...prev, objects: (prev.objects || []).map((o) => (o.id === id ? { ...o, x, y } : o)) }
+                        : prev
+                    );
+                    socketRef.current?.emit('object:move:end', { id, x, y });
+                  }}
+                  onRotateObject={(obj) => {
+                    socketRef.current?.emit('object:update', {
+                      id: obj.id,
+                      patch: { rotation: ((obj.rotation || 0) + 45) % 360 },
+                    });
+                  }}
+                  onRemoveObject={(id) => {
+                    setSelectedObjectId(null);
+                    socketRef.current?.emit('object:remove', { id });
+                    showToast('Objeto removido');
+                  }}
+                  onLiveStroke={handleLiveStroke}
+                  onCommitStroke={handleCommitStroke}
+                  onEraseStroke={handleEraseStroke}
+                />
+              </div>
+            </>
+          )}
         </main>
 
         {/* Backdrop when right options drawer floats open in portrait mode */}
@@ -1005,7 +1064,7 @@ export default function ControlPage() {
             </div>
           )}
 
-          {/* Player Token Style (Sprites vs Classic Buttons) */}
+          {/* Player Token Style (Sprites vs Classic Buttons vs 3D Real Figurines) */}
           <div className="space-y-1.5 border-t border-slate-800 pt-2.5">
             <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
               Estilo dos Jogadores
@@ -1015,7 +1074,7 @@ export default function ControlPage() {
                 type="button"
                 onClick={() => setTokenStyle('sprite')}
                 className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold border transition active:scale-95 cursor-pointer ${
-                  (vis.tokenStyle || 'sprite') !== 'circle'
+                  (vis.tokenStyle || 'sprite') === 'sprite'
                     ? 'bg-amber-400 border-amber-300 text-slate-950 shadow'
                     : 'bg-slate-900 border-slate-800 text-slate-300 hover:bg-slate-800'
                 }`}
@@ -1035,14 +1094,35 @@ export default function ControlPage() {
                 <CircleDot className="w-3.5 h-3.5 shrink-0" />
                 <span>Botões</span>
               </button>
+              <button
+                type="button"
+                onClick={() => setTokenStyle('3d')}
+                className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold border transition active:scale-95 cursor-pointer ${
+                  vis.tokenStyle === '3d'
+                    ? 'bg-amber-400 border-amber-300 text-slate-950 shadow'
+                    : 'bg-slate-900 border-slate-800 text-slate-300 hover:bg-slate-800'
+                }`}
+              >
+                <BoxSelect className="w-3.5 h-3.5 shrink-0" />
+                <span>3D Real</span>
+              </button>
             </div>
           </div>
 
-          {/* 3D Stadium Camera Presets for /vmix */}
+          {/* 3D Stadium Camera Presets for /vmix + interactive /control 3D Real mode */}
           <div className="space-y-1.5 border-t border-slate-800 pt-2.5">
-            <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-              <Video className="w-3 h-3 text-sky-400" />
-              <span>Câmera 3D (vMix)</span>
+            <div className="flex items-center justify-between gap-1">
+              <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                <Video className="w-3 h-3 text-sky-400" />
+                <span>Câmera 3D</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setViewMode((v) => (v === '3d' ? '2d' : '3d'))}
+                className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-400/40 cursor-pointer"
+              >
+                {viewMode === '3d' ? 'Ver 2D' : 'Ver 3D'}
+              </button>
             </div>
             <div className="grid grid-cols-1 gap-1.5">
               {[
@@ -1052,7 +1132,7 @@ export default function ControlPage() {
                 { id: 'behindA', label: `Atrás ${gameState?.teams?.A?.abbr || 'Gol A'}` },
                 { id: 'behindB', label: `Atrás ${gameState?.teams?.B?.abbr || 'Gol B'}` },
               ].map((cam) => {
-                const active = (gameState?.cameraPreset || 'broadcast') === cam.id;
+                const active = !gameState?.cameraPose && (gameState?.cameraPreset || 'broadcast') === cam.id;
                 return (
                   <button
                     key={cam.id}

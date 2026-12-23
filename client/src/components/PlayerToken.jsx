@@ -24,7 +24,7 @@ const PlayerToken = forwardRef(function PlayerToken(
   ref
 ) {
   const displayName = getShortName(player.name);
-  const useSprite = tokenStyle !== 'circle';
+  const useSprite = tokenStyle === 'sprite';
   const spriteSheetSrc = useSprite ? getPlayerSpriteSheetSrc(player, team) : null;
   const isGK = (player.role || '').toUpperCase() === 'GOL';
   const accentColor = isGK && useSprite ? '#f97316' : team.primaryColor || '#dc2626';

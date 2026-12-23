@@ -1023,8 +1023,28 @@ io.on('connection', (socket) => {
     if (!['broadcast', 'tactical', 'behindA', 'behindB', 'corner'].includes(preset)) return;
     const state = getState();
     state.cameraPreset = preset;
-    io.emit('camera:updated', { preset });
+    state.cameraPose = null;
+    io.emit('camera:updated', { preset, pose: null });
     persistNow();
+  });
+
+  socket.on('camera:pose', (pose) => {
+    if (
+      !pose ||
+      !Array.isArray(pose.pos) ||
+      pose.pos.length !== 3 ||
+      !Array.isArray(pose.look) ||
+      pose.look.length !== 3
+    ) {
+      return;
+    }
+    const cleanPose = {
+      pos: pose.pos.map((n) => Number(n) || 0),
+      look: pose.look.map((n) => Number(n) || 0),
+    };
+    const state = getState();
+    state.cameraPose = cleanPose;
+    socket.broadcast.emit('camera:poseUpdated', { pose: cleanPose });
   });
 
   // Telestrator events

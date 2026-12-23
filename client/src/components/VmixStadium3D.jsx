@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { getPlayerSpriteSheetSrc } from '../lib/sprites.js';
 import { STAGE_WIDTH, STAGE_HEIGHT, PITCH_RECT } from '../lib/pitchCoords.js';
 import { traceSmoothPath, getCurvedArrowControlPoint } from '../lib/smooth.js';
@@ -16,6 +17,7 @@ import {
   createNameplateTexture,
   createButtonTopTexture,
   createTextTagTexture,
+  createJerseyTexture,
 } from '../lib/stadiumTextures.js';
 
 // World dimensions (meters-like scale matching FIFA 105x68)
@@ -43,8 +45,8 @@ const STAGE_WORLD_H = (STAGE_HEIGHT / PITCH_RECT.h) * PITCH_H;
 const CAMERA_PRESETS = {
   broadcast: { pos: [0, 44, 80], look: [0, 1.5, -5], fov: 40 },
   tactical: { pos: [0, 86, 36], look: [0, 0, 1], fov: 42 },
-  behindA: { pos: [-86, 25, 0], look: [10, 1, 0], fov: 44 },
-  behindB: { pos: [86, 25, 0], look: [-10, 1, 0], fov: 44 },
+  behindA: { pos: [-61, 19, 0], look: [16, 0, 0], fov: 54 },
+  behindB: { pos: [61, 19, 0], look: [-16, 0, 0], fov: 54 },
   corner: { pos: [-66, 36, 66], look: [0, 1, -2], fov: 43 },
 };
 
@@ -646,12 +648,99 @@ function createEquipmentMesh(obj, shadowTex) {
   return group;
 }
 
+function buildPlayerFigurine3D({ player, team, showNumber, isGK }) {
+  const root = new THREE.Group();
+  const primary = isGK ? '#f97316' : team.primaryColor || '#dc2626';
+  const secondary = isGK ? '#111827' : team.secondaryColor || '#ffffff';
+  const numberColor = isGK ? '#ffffff' : team.numberColor || '#ffffff';
+
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0xe8b996, roughness: 0.65 });
+  const hairMat = new THREE.MeshStandardMaterial({ color: 0x1f1612, roughness: 0.85 });
+  const shortMat = new THREE.MeshStandardMaterial({ color: secondary, roughness: 0.65 });
+  const sockMat = new THREE.MeshStandardMaterial({ color: primary, roughness: 0.7 });
+  const bootMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35, metalness: 0.35 });
+  const sleeveMat = new THREE.MeshStandardMaterial({ color: primary, roughness: 0.55 });
+  const handMat = new THREE.MeshStandardMaterial({ color: isGK ? 0xf8fafc : 0xe8b996, roughness: 0.5 });
+
+  const jerseyTex = createJerseyTexture({
+    number: player.number,
+    primaryColor: primary,
+    secondaryColor: secondary,
+    numberColor,
+    showNumber,
+  });
+  const torsoFrontMat = new THREE.MeshStandardMaterial({ map: jerseyTex, roughness: 0.55 });
+  torsoFrontMat.userData.ownedMap = true;
+  const torsoSideMat = new THREE.MeshStandardMaterial({ color: primary, roughness: 0.55 });
+
+  // Torso (jersey with team colors + number on chest & back)
+  const torso = new THREE.Mesh(
+    new THREE.BoxGeometry(1.45, 1.85, 0.78),
+    [torsoSideMat, torsoSideMat, torsoSideMat, torsoSideMat, torsoFrontMat, torsoFrontMat]
+  );
+  torso.position.y = 3.05;
+  torso.castShadow = true;
+
+  // Shorts
+  const shorts = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.85, 0.74), shortMat);
+  shorts.position.y = 1.85;
+  shorts.castShadow = true;
+
+  // Head + Hair cap
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.56, 16, 14), skinMat);
+  head.position.y = 4.6;
+  head.castShadow = true;
+  const hair = new THREE.Mesh(
+    new THREE.SphereGeometry(0.59, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.58),
+    hairMat
+  );
+  hair.position.set(0, 4.66, -0.04);
+
+  // Pivoted Legs (for running swing!)
+  const makeLeg = (xOffset) => {
+    const leg = new THREE.Group();
+    leg.position.set(xOffset, 1.55, 0);
+    const calf = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.2, 1.28, 10), sockMat);
+    calf.position.y = -0.68;
+    calf.castShadow = true;
+    const boot = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.28, 0.72), bootMat);
+    boot.position.set(0, -1.38, 0.14);
+    boot.castShadow = true;
+    leg.add(calf, boot);
+    return leg;
+  };
+  const legL = makeLeg(-0.36);
+  const legR = makeLeg(0.36);
+
+  // Pivoted Arms (for running swing!)
+  const makeArm = (xOffset) => {
+    const arm = new THREE.Group();
+    arm.position.set(xOffset, 3.8, 0);
+    const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.19, 0.65, 10), sleeveMat);
+    sleeve.position.y = -0.25;
+    sleeve.castShadow = true;
+    const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.15, 0.82, 10), skinMat);
+    forearm.position.y = -0.9;
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(isGK ? 0.22 : 0.16, 10, 8), handMat);
+    hand.position.y = -1.32;
+    arm.add(sleeve, forearm, hand);
+    return arm;
+  };
+  const armL = makeArm(-0.96);
+  const armR = makeArm(0.96);
+
+  root.add(torso, shorts, head, hair, legL, legR, armL, armR);
+  return { root, legL, legR, armL, armR };
+}
+
 export default function VmixStadium3D({
   gameState,
   liveStroke = null,
   drawingsFading = false,
   tweenSignal = null,
   substituteHighlightId = null,
+  enableOrbitControls = false,
+  onCameraPoseChange,
 }) {
   const containerRef = useRef(null);
   const stateRef = useRef(gameState);
@@ -659,12 +748,14 @@ export default function VmixStadium3D({
   const fadingRef = useRef(drawingsFading);
   const highlightRef = useRef(substituteHighlightId);
   const tweenSignalRef = useRef(tweenSignal);
+  const onPoseRef = useRef(onCameraPoseChange);
 
   stateRef.current = gameState;
   liveStrokeRef.current = liveStroke;
   fadingRef.current = drawingsFading;
   highlightRef.current = substituteHighlightId;
   tweenSignalRef.current = tweenSignal;
+  onPoseRef.current = onCameraPoseChange;
 
   // Imperative bridge refs to trigger redraws cleanly from React prop updates
   const drawingDirtyRef = useRef(true);
@@ -824,10 +915,49 @@ export default function VmixStadium3D({
     let activeTween = null;
     let lastTweenId = 0;
 
-    // Camera damping target
+    // Camera damping target + optional OrbitControls (for interactive 3D Real preview on /control)
     const camPosCur = new THREE.Vector3(...initCam.pos);
     const camLookCur = new THREE.Vector3(...initCam.look);
     let camFovCur = initCam.fov;
+    let lastPresetKey = '';
+    let userOrbiting = false;
+    let lastPoseEmit = 0;
+
+    let controls = null;
+    if (enableOrbitControls) {
+      controls = new OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.08;
+      controls.maxPolarAngle = Math.PI * 0.47;
+      controls.minPolarAngle = 0.12;
+      controls.minDistance = 24;
+      controls.maxDistance = 155;
+      controls.target.set(...initCam.look);
+      controls.update();
+
+      controls.addEventListener('start', () => {
+        userOrbiting = true;
+      });
+      controls.addEventListener('change', () => {
+        if (!userOrbiting) return;
+        const nowTs = performance.now();
+        if (nowTs - lastPoseEmit > 45) {
+          lastPoseEmit = nowTs;
+          onPoseRef.current?.({
+            pos: [
+              Number(camera.position.x.toFixed(2)),
+              Number(camera.position.y.toFixed(2)),
+              Number(camera.position.z.toFixed(2)),
+            ],
+            look: [
+              Number(controls.target.x.toFixed(2)),
+              Number(controls.target.y.toFixed(2)),
+              Number(controls.target.z.toFixed(2)),
+            ],
+          });
+        }
+      });
+    }
 
     function disposeNode(node) {
       scene.remove(node.group);
@@ -844,7 +974,7 @@ export default function VmixStadium3D({
     }
 
     function createOrUpdatePlayer(key, player, team, vis) {
-      const tokenStyle = vis.tokenStyle === 'circle' ? 'circle' : 'sprite';
+      const tokenStyle = ['sprite', 'circle', '3d'].includes(vis.tokenStyle) ? vis.tokenStyle : 'sprite';
       const showName = vis.showNames !== false;
       const showNumber = vis.showNumbers !== false;
       const isGK = (player.role || '').toUpperCase() === 'GOL';
@@ -883,6 +1013,7 @@ export default function VmixStadium3D({
       let spriteMesh = null;
       let spriteTexClone = null;
       let puckMesh = null;
+      let figurine = null;
       let labelY = 5.9;
 
       if (tokenStyle === 'sprite') {
@@ -904,6 +1035,12 @@ export default function VmixStadium3D({
         spriteMesh.renderOrder = 10;
         group.add(spriteMesh);
         labelY = 6.2;
+      } else if (tokenStyle === '3d') {
+        // Real 3D articulated football player figurine!
+        figurine = buildPlayerFigurine3D({ player, team, showNumber, isGK });
+        figurine.root.rotation.y = team.id === 'A' ? Math.PI / 2 : -Math.PI / 2;
+        group.add(figurine.root);
+        labelY = 6.1;
       } else {
         // Sleek 3D Broadcast Button / Puck
         const sideMat = new THREE.MeshStandardMaterial({
@@ -940,8 +1077,10 @@ export default function VmixStadium3D({
       // Unified Broadcast Pill ABOVE Head: [ # | NAME ]
       let nameplate = null;
       if (showName || showNumber) {
-        const accentColor = isGK && tokenStyle === 'sprite' ? '#f97316' : team.primaryColor || '#dc2626';
-        const accentTextColor = isGK && tokenStyle === 'sprite' ? '#ffffff' : team.numberColor || '#ffffff';
+        const accentColor =
+          isGK && tokenStyle !== 'circle' ? '#f97316' : team.primaryColor || '#dc2626';
+        const accentTextColor =
+          isGK && tokenStyle !== 'circle' ? '#ffffff' : team.numberColor || '#ffffff';
         const { texture, aspect } = createNameplateTexture({
           number: player.number,
           name: player.name,
@@ -968,6 +1107,7 @@ export default function VmixStadium3D({
         spriteMesh,
         spriteTexClone,
         puckMesh,
+        figurine,
         nameplate,
         playerId: player.id,
         tokenStyle,
@@ -1028,21 +1168,43 @@ export default function VmixStadium3D({
       if (gs) {
         const vis = gs.visibility || {};
 
-        // Smooth Camera Preset damping
-        const preset = CAMERA_PRESETS[gs.cameraPreset] || CAMERA_PRESETS.broadcast;
+        // Smooth Camera Preset / Free-Orbit Pose damping
+        const activePreset = gs.cameraPreset || 'broadcast';
+        const customPose = gs.cameraPose;
+        const presetKey = customPose ? 'pose' : activePreset;
+        if (presetKey !== lastPresetKey && !customPose) {
+          userOrbiting = false;
+        }
+        lastPresetKey = presetKey;
+
         const camLerp = 1 - Math.pow(0.02, dt / 1000);
-        camPosCur.x += (preset.pos[0] - camPosCur.x) * camLerp;
-        camPosCur.y += (preset.pos[1] - camPosCur.y) * camLerp;
-        camPosCur.z += (preset.pos[2] - camPosCur.z) * camLerp;
-        camLookCur.x += (preset.look[0] - camLookCur.x) * camLerp;
-        camLookCur.y += (preset.look[1] - camLookCur.y) * camLerp;
-        camLookCur.z += (preset.look[2] - camLookCur.z) * camLerp;
-        camFovCur += (preset.fov - camFovCur) * camLerp;
-        camera.position.copy(camPosCur);
-        camera.lookAt(camLookCur);
-        if (Math.abs(camera.fov - camFovCur) > 0.05) {
-          camera.fov = camFovCur;
-          camera.updateProjectionMatrix();
+        if (enableOrbitControls && userOrbiting && controls) {
+          controls.update();
+          camPosCur.copy(camera.position);
+          camLookCur.copy(controls.target);
+        } else {
+          const targetCamPos = customPose ? customPose.pos : (CAMERA_PRESETS[activePreset] || CAMERA_PRESETS.broadcast).pos;
+          const targetCamLook = customPose ? customPose.look : (CAMERA_PRESETS[activePreset] || CAMERA_PRESETS.broadcast).look;
+          const targetFov = customPose ? 42 : (CAMERA_PRESETS[activePreset] || CAMERA_PRESETS.broadcast).fov;
+
+          camPosCur.x += (targetCamPos[0] - camPosCur.x) * camLerp;
+          camPosCur.y += (targetCamPos[1] - camPosCur.y) * camLerp;
+          camPosCur.z += (targetCamPos[2] - camPosCur.z) * camLerp;
+          camLookCur.x += (targetCamLook[0] - camLookCur.x) * camLerp;
+          camLookCur.y += (targetCamLook[1] - camLookCur.y) * camLerp;
+          camLookCur.z += (targetCamLook[2] - camLookCur.z) * camLerp;
+          camFovCur += (targetFov - camFovCur) * camLerp;
+          camera.position.copy(camPosCur);
+          if (controls) {
+            controls.target.copy(camLookCur);
+            controls.update();
+          } else {
+            camera.lookAt(camLookCur);
+          }
+          if (Math.abs(camera.fov - camFovCur) > 0.05) {
+            camera.fov = camFovCur;
+            camera.updateProjectionMatrix();
+          }
         }
 
         // Check new keyframe / formation tween signal
@@ -1101,6 +1263,32 @@ export default function VmixStadium3D({
             // Keep 3D button top jersey number facing the active camera!
             if (node.puckMesh) {
               node.puckMesh.rotation.y = Math.atan2(camPosCur.x - nx, camPosCur.z - nz) - Math.PI / 2;
+            }
+
+            // Animate 3D Real player figurine (running swing + facing direction!)
+            if (node.figurine) {
+              const spd = Math.hypot(dx, dz);
+              if (spd > 0.015) {
+                const targetYaw = Math.atan2(dx, dz);
+                let diff = targetYaw - node.figurine.root.rotation.y;
+                while (diff > Math.PI) diff -= Math.PI * 2;
+                while (diff < -Math.PI) diff += Math.PI * 2;
+                node.figurine.root.rotation.y += diff * 0.25;
+                const phase = now * 0.014 + key.charCodeAt(key.length - 1);
+                const swing = Math.sin(phase) * 0.72;
+                node.figurine.legL.rotation.x = swing;
+                node.figurine.legR.rotation.x = -swing;
+                node.figurine.armL.rotation.x = -swing * 0.85;
+                node.figurine.armR.rotation.x = swing * 0.85;
+                node.figurine.root.position.y = Math.abs(Math.sin(phase)) * 0.22;
+              } else {
+                const idle = Math.sin(now * 0.003 + key.charCodeAt(key.length - 1)) * 0.04;
+                node.figurine.legL.rotation.x *= 0.82;
+                node.figurine.legR.rotation.x *= 0.82;
+                node.figurine.armL.rotation.x *= 0.82;
+                node.figurine.armR.rotation.x *= 0.82;
+                node.figurine.root.position.y = Math.max(0, idle);
+              }
             }
 
             // 4-directional walking sprite animation
@@ -1207,6 +1395,7 @@ export default function VmixStadium3D({
     return () => {
       cancelAnimationFrame(rafId);
       ro.disconnect();
+      if (controls) controls.dispose();
       spriteSheetCache.forEach((t) => t.dispose());
       [pitchMeta.texture, netTex, adTex, jumboTex, crowdTex, skyTex, shadowTex, glowTex, ballTex, drawTex].forEach((t) =>
         t.dispose()
@@ -1216,7 +1405,7 @@ export default function VmixStadium3D({
         container.removeChild(renderer.domElement);
       }
     };
-  }, []);
+  }, [enableOrbitControls]);
 
   const vis = gameState?.visibility || {};
   const teams = gameState?.teams || {};

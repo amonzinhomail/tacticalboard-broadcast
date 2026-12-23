@@ -177,6 +177,7 @@ function createDefaultState() {
     },
     backgroundMode: '3d',
     cameraPreset: 'broadcast',
+    cameraPose: null,
     objects: [],
     drawings: [],
     redoStack: [],
@@ -207,13 +208,19 @@ export function loadState() {
       cameraPreset: ['broadcast', 'tactical', 'behindA', 'behindB', 'corner'].includes(stored.cameraPreset)
         ? stored.cameraPreset
         : 'broadcast',
+      cameraPose:
+        stored.cameraPose && Array.isArray(stored.cameraPose.pos) && Array.isArray(stored.cameraPose.look)
+          ? stored.cameraPose
+          : null,
       visibility: {
         ...createDefaultState().visibility,
         ...(stored.visibility || {}),
         showBall: true,
         showNames: true,
         showNumbers: true,
-        tokenStyle: stored.visibility?.tokenStyle === 'circle' ? 'circle' : 'sprite',
+        tokenStyle: ['sprite', 'circle', '3d'].includes(stored.visibility?.tokenStyle)
+          ? stored.visibility.tokenStyle
+          : 'sprite',
       },
       drawings: Array.isArray(stored.drawings) ? stored.drawings : [],
       objects: Array.isArray(stored.objects) ? stored.objects : [],

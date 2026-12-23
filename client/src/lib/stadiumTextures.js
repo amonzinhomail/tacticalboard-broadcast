@@ -503,3 +503,42 @@ export function createTextTagTexture(label = '', color = '#facc15') {
   tex.colorSpace = THREE.SRGBColorSpace;
   return { texture: tex, aspect: tw / th };
 }
+
+export function createJerseyTexture({
+  number = '',
+  primaryColor = '#dc2626',
+  secondaryColor = '#ffffff',
+  numberColor = '#ffffff',
+  showNumber = true,
+}) {
+  const S = 256;
+  const { canvas, ctx } = makeCanvas(S, S);
+  ctx.fillStyle = primaryColor;
+  ctx.fillRect(0, 0, S, S);
+
+  // Subtle vertical jersey sheen stripes
+  ctx.fillStyle = 'rgba(255,255,255,0.08)';
+  for (let x = 24; x < S; x += 48) {
+    ctx.fillRect(x, 0, 20, S);
+  }
+
+  // Collar & hem accent trim
+  ctx.fillStyle = secondaryColor;
+  ctx.fillRect(0, 0, S, 20);
+  ctx.fillRect(0, S - 18, S, 18);
+
+  if (showNumber && number !== '') {
+    ctx.fillStyle = numberColor;
+    ctx.font = '900 124px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+    ctx.lineWidth = 10;
+    ctx.strokeText(String(number), S / 2, S / 2 + 10);
+    ctx.fillText(String(number), S / 2, S / 2 + 10);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
