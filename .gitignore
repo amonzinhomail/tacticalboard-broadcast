@@ -33,8 +33,10 @@ android/local.properties
 *.apk
 *.aab
 
-# Windows standalone EXE build artifacts
+# Windows standalone EXE & Installer build artifacts
 build-exe/
+dist-installer/
+data/
 *.exe
 
 # Logs & OS files
