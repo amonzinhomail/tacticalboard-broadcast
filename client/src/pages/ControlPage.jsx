@@ -89,6 +89,7 @@ export default function ControlPage() {
   const [showGhostTrails, setShowGhostTrails] = useState(true);
   const [selectedObjectId, setSelectedObjectId] = useState(null);
   const [viewMode, setViewMode] = useState('2d'); // '2d' | '3d' (interactive 3D Real stadium preview!)
+  const [remoteCameraSeq, setRemoteCameraSeq] = useState(0);
 
   // UI Panels (right options panel starts hidden by default — click to open)
   const [leftOpen, setLeftOpen] = useState(true);
@@ -237,10 +238,12 @@ export default function ControlPage() {
 
     const onCameraUpdated = ({ preset, pose }) => {
       setGameState((prev) => (prev ? { ...prev, cameraPreset: preset, cameraPose: pose ?? null } : prev));
+      setRemoteCameraSeq((s) => s + 1);
     };
 
     const onCameraPoseUpdated = ({ pose }) => {
       setGameState((prev) => (prev ? { ...prev, cameraPose: pose } : prev));
+      setRemoteCameraSeq((s) => s + 1);
     };
 
     const onDrawAdded = (stroke) => {
@@ -905,6 +908,7 @@ export default function ControlPage() {
                 substituteHighlightId={substituteHighlightId}
                 enableOrbitControls={true}
                 onCameraPoseChange={handleCameraPoseChange}
+                remoteCameraSeq={remoteCameraSeq}
               />
               <div className="absolute top-3 left-3 pointer-events-none flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-950/80 border border-sky-400/40 text-[11px] font-bold text-sky-200 backdrop-blur">
                 <span className="w-2 h-2 rounded-full bg-sky-400 animate-pulse" />

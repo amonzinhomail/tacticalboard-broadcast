@@ -741,6 +741,7 @@ export default function VmixStadium3D({
   substituteHighlightId = null,
   enableOrbitControls = false,
   onCameraPoseChange,
+  remoteCameraSeq = 0,
 }) {
   const containerRef = useRef(null);
   const stateRef = useRef(gameState);
@@ -749,6 +750,7 @@ export default function VmixStadium3D({
   const highlightRef = useRef(substituteHighlightId);
   const tweenSignalRef = useRef(tweenSignal);
   const onPoseRef = useRef(onCameraPoseChange);
+  const remoteSeqRef = useRef(remoteCameraSeq);
 
   stateRef.current = gameState;
   liveStrokeRef.current = liveStroke;
@@ -756,6 +758,7 @@ export default function VmixStadium3D({
   highlightRef.current = substituteHighlightId;
   tweenSignalRef.current = tweenSignal;
   onPoseRef.current = onCameraPoseChange;
+  remoteSeqRef.current = remoteCameraSeq;
 
   // Imperative bridge refs to trigger redraws cleanly from React prop updates
   const drawingDirtyRef = useRef(true);
@@ -920,6 +923,7 @@ export default function VmixStadium3D({
     const camLookCur = new THREE.Vector3(...initCam.look);
     let camFovCur = initCam.fov;
     let lastPresetKey = '';
+    let lastRemoteSeq = remoteSeqRef.current;
     let userOrbiting = false;
     let lastPoseEmit = 0;
 
@@ -1168,10 +1172,14 @@ export default function VmixStadium3D({
       if (gs) {
         const vis = gs.visibility || {};
 
-        // Smooth Camera Preset / Free-Orbit Pose damping
+        // Smooth Camera Preset / Free-Orbit Pose damping (bidirectional sync!)
         const activePreset = gs.cameraPreset || 'broadcast';
         const customPose = gs.cameraPose;
         const presetKey = customPose ? 'pose' : activePreset;
+        if (remoteSeqRef.current !== lastRemoteSeq) {
+          lastRemoteSeq = remoteSeqRef.current;
+          userOrbiting = false; // remote preset or remote orbit takes over cleanly
+        }
         if (presetKey !== lastPresetKey && !customPose) {
           userOrbiting = false;
         }
