@@ -32,6 +32,8 @@ import {
   Radio,
   Film,
   Box,
+  CircleDot,
+  UserRound,
 } from 'lucide-react';
 import { getSocket } from '../lib/socket.js';
 import { computeFormationPositions } from '../lib/formations.js';
@@ -377,6 +379,11 @@ export default function ControlPage() {
     );
     socketRef.current?.emit('draw:erase', { id });
   }, []);
+
+  const setTokenStyle = (style) => {
+    socketRef.current?.emit('visibility:update', { tokenStyle: style });
+    showToast(style === 'circle' ? 'Estilo: Botões' : 'Estilo: Sprites');
+  };
 
   const toggleVisibility = (key) => {
     if (!gameState) return;
@@ -985,6 +992,39 @@ export default function ControlPage() {
               </div>
             </div>
           )}
+
+          {/* Player Token Style (Sprites vs Classic Buttons) */}
+          <div className="space-y-1.5 border-t border-slate-800 pt-2.5">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              Estilo dos Jogadores
+            </div>
+            <div className="grid grid-cols-1 gap-1.5">
+              <button
+                type="button"
+                onClick={() => setTokenStyle('sprite')}
+                className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold border transition active:scale-95 cursor-pointer ${
+                  (vis.tokenStyle || 'sprite') !== 'circle'
+                    ? 'bg-amber-400 border-amber-300 text-slate-950 shadow'
+                    : 'bg-slate-900 border-slate-800 text-slate-300 hover:bg-slate-800'
+                }`}
+              >
+                <UserRound className="w-3.5 h-3.5 shrink-0" />
+                <span>Sprites</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setTokenStyle('circle')}
+                className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold border transition active:scale-95 cursor-pointer ${
+                  vis.tokenStyle === 'circle'
+                    ? 'bg-amber-400 border-amber-300 text-slate-950 shadow'
+                    : 'bg-slate-900 border-slate-800 text-slate-300 hover:bg-slate-800'
+                }`}
+              >
+                <CircleDot className="w-3.5 h-3.5 shrink-0" />
+                <span>Botões</span>
+              </button>
+            </div>
+          </div>
 
           {/* Visibility Toggles (Ball, Names, Numbers default ON) */}
           <div className="space-y-1.5 border-t border-slate-800 pt-2.5">

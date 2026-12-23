@@ -610,7 +610,7 @@ export default function TacticalStage({
               team={teams.A}
               showName={visibility.showNames !== false}
               showNumber={visibility.showNumbers !== false}
-              tokenStyle="sprite"
+              tokenStyle={visibility.tokenStyle === 'circle' ? 'circle' : 'sprite'}
               is3D={is3D}
               isDragging={draggingId === key}
               isHighlighted={substituteHighlightId === player.id}
@@ -634,7 +634,7 @@ export default function TacticalStage({
               team={teams.B}
               showName={visibility.showNames !== false}
               showNumber={visibility.showNumbers !== false}
-              tokenStyle="sprite"
+              tokenStyle={visibility.tokenStyle === 'circle' ? 'circle' : 'sprite'}
               is3D={is3D}
               isDragging={draggingId === key}
               isHighlighted={substituteHighlightId === player.id}

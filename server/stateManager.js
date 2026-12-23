@@ -209,7 +209,7 @@ export function loadState() {
         showBall: true,
         showNames: true,
         showNumbers: true,
-        tokenStyle: 'sprite',
+        tokenStyle: stored.visibility?.tokenStyle === 'circle' ? 'circle' : 'sprite',
       },
       drawings: Array.isArray(stored.drawings) ? stored.drawings : [],
       objects: Array.isArray(stored.objects) ? stored.objects : [],
