@@ -1,0 +1,1073 @@
+import { useEffect, useState, useCallback, useRef } from 'react';
+import {
+  MousePointer2,
+  Pencil,
+  MoveUpRight,
+  Spline,
+  Minus,
+  Circle,
+  Pentagon,
+  Eraser,
+  Undo2,
+  Redo2,
+  Trash2,
+  Users,
+  LayoutGrid,
+  Eye,
+  EyeOff,
+  ArrowLeftRight,
+  Wifi,
+  WifiOff,
+  PanelLeftClose,
+  PanelLeftOpen,
+  PanelRightClose,
+  PanelRightOpen,
+  RotateCcw,
+  Maximize,
+  Minimize,
+  Tv,
+  FlipHorizontal2,
+  Copy,
+  Check,
+  Radio,
+  Film,
+  Box,
+} from 'lucide-react';
+import { getSocket } from '../lib/socket.js';
+import { computeFormationPositions } from '../lib/formations.js';
+import TacticalStage from '../components/TacticalStage.jsx';
+import TeamManagerModal from '../components/TeamManagerModal.jsx';
+import FormationDrawer from '../components/FormationDrawer.jsx';
+import AnimationTimeline from '../components/AnimationTimeline.jsx';
+import ObjectsPalette from '../components/ObjectsPalette.jsx';
+import Toast from '../components/Toast.jsx';
+
+const DRAWING_TOOLS = [
+  { id: 'select', label: 'Mover', icon: MousePointer2 },
+  { id: 'pen', label: 'Caneta', icon: Pencil },
+  { id: 'arrow', label: 'Seta', icon: MoveUpRight },
+  { id: 'curvedArrow', label: 'Curva', icon: Spline },
+  { id: 'dashed', label: 'Corrida', icon: Minus },
+  { id: 'circle', label: 'Destaque', icon: Circle },
+  { id: 'polygon', label: 'Zona', icon: Pentagon },
+  { id: 'eraser', label: 'Borracha', icon: Eraser },
+];
+
+const STROKE_COLORS = [
+  { id: 'yellow', hex: '#facc15', label: 'Amarelo' },
+  { id: 'red', hex: '#ef4444', label: 'Vermelho' },
+  { id: 'white', hex: '#ffffff', label: 'Branco' },
+  { id: 'cyan', hex: '#22d3ee', label: 'Ciano' },
+  { id: 'green', hex: '#22c55e', label: 'Verde' },
+];
+
+export default function ControlPage() {
+  const [gameState, setGameState] = useState(null);
+  const [clubs, setClubs] = useState([]);
+  const [connected, setConnected] = useState(false);
+  const [clientsCount, setClientsCount] = useState(1);
+  const [networkInfo, setNetworkInfo] = useState(null);
+  const [showNetworkPop, setShowNetworkPop] = useState(false);
+  const [copiedUrl, setCopiedUrl] = useState(false);
+
+  // Active telestrator state
+  const [activeTool, setActiveTool] = useState('select');
+  const [strokeColor, setStrokeColor] = useState('#facc15');
+  const [strokeWidth, setStrokeWidth] = useState(6);
+  const [curveFlip, setCurveFlip] = useState(false);
+  const [drawingsFading, setDrawingsFading] = useState(false);
+  const [substituteHighlightId, setSubstituteHighlightId] = useState(null);
+  const [savedPlays, setSavedPlays] = useState([]);
+  const [tweenSignal, setTweenSignal] = useState(null);
+  const [showTimeline, setShowTimeline] = useState(true);
+  const [showObjects, setShowObjects] = useState(false);
+  const [showGhostTrails, setShowGhostTrails] = useState(true);
+  const [selectedObjectId, setSelectedObjectId] = useState(null);
+
+  // UI Panels (right options panel starts hidden by default — click to open)
+  const [leftOpen, setLeftOpen] = useState(true);
+  const [rightOpen, setRightOpen] = useState(false);
+  const [showTeamsModal, setShowTeamsModal] = useState(false);
+  const [showFormations, setShowFormations] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [toast, setToast] = useState(null);
+
+  const socketRef = useRef(null);
+  const fadeTimerRef = useRef(null);
+  const toastTimerRef = useRef(null);
+
+  const showToast = useCallback((msg) => {
+    setToast(msg);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToast(null), 2200);
+  }, []);
+
+  const triggerHighlight = useCallback((playerId) => {
+    if (!playerId) return;
+    setSubstituteHighlightId(playerId);
+    setTimeout(() => setSubstituteHighlightId(null), 1900);
+  }, []);
+
+  // Fetch local LAN IP and initial SQLite clubs list
+  useEffect(() => {
+    fetch('/api/network')
+      .then((r) => r.json())
+      .then(setNetworkInfo)
+      .catch(() => {});
+    fetch('/api/clubs')
+      .then((r) => r.json())
+      .then((data) => Array.isArray(data) && setClubs(data))
+      .catch(() => {});
+  }, []);
+
+  const refreshClubs = useCallback(async () => {
+    try {
+      const r = await fetch('/api/clubs');
+      const data = await r.json();
+      if (Array.isArray(data)) setClubs(data);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  // Track fullscreen changes
+  useEffect(() => {
+    const onFs = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', onFs);
+    return () => document.removeEventListener('fullscreenchange', onFs);
+  }, []);
+
+  // Socket.io setup
+  useEffect(() => {
+    const socket = getSocket();
+    socketRef.current = socket;
+
+    const onConnect = () => setConnected(true);
+    const onDisconnect = () => setConnected(false);
+    const onClientsCount = ({ count }) => setClientsCount(count);
+    const onSync = (state) => setGameState(state);
+
+    const onPlayerMoved = ({ teamId, playerId, x, y }) => {
+      setGameState((prev) => {
+        if (!prev) return prev;
+        const team = prev.teams[teamId];
+        if (!team) return prev;
+        return {
+          ...prev,
+          teams: {
+            ...prev.teams,
+            [teamId]: {
+              ...team,
+              players: team.players.map((p) => (p.id === playerId ? { ...p, x, y } : p)),
+            },
+          },
+        };
+      });
+    };
+
+    const onBallMoved = (ball) => setGameState((prev) => (prev ? { ...prev, ball } : prev));
+
+    const onFormationApplied = ({ teamId, formation, players, ball }) => {
+      setGameState((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          ball: ball || prev.ball,
+          teams: {
+            ...prev.teams,
+            [teamId]: { ...prev.teams[teamId], formation, players },
+          },
+        };
+      });
+    };
+
+    const onFieldInverted = ({ sidesInverted, teams, ball }) => {
+      setGameState((prev) => (prev ? { ...prev, sidesInverted, teams, ball } : prev));
+    };
+
+    const onCustomFormations = (customFormations) => {
+      setGameState((prev) => (prev ? { ...prev, customFormations } : prev));
+    };
+
+    const onTeamUpdated = ({ teamId, team, substituteHighlight }) => {
+      setGameState((prev) => {
+        if (!prev) return prev;
+        return { ...prev, teams: { ...prev.teams, [teamId]: team } };
+      });
+      if (substituteHighlight) triggerHighlight(substituteHighlight);
+    };
+
+    const onClubsUpdated = (list) => {
+      if (Array.isArray(list)) setClubs(list);
+    };
+
+    const onClubSaved = ({ club, isNew }) => {
+      if (club?.name) {
+        showToast(isNew ? `Novo time salvo no banco: ${club.name}` : `Banco atualizado: ${club.name}`);
+      }
+    };
+
+    const onVisibilityUpdated = (visibility) => {
+      setGameState((prev) => (prev ? { ...prev, visibility } : prev));
+    };
+
+    const onBackgroundUpdated = ({ mode }) => {
+      setGameState((prev) => (prev ? { ...prev, backgroundMode: mode } : prev));
+    };
+
+    const onDrawAdded = (stroke) => {
+      setGameState((prev) => {
+        if (!prev) return prev;
+        if (prev.drawings.some((d) => d.id === stroke.id)) return prev;
+        return { ...prev, drawings: [...prev.drawings, stroke] };
+      });
+    };
+
+    const onDrawSync = ({ drawings }) => {
+      setGameState((prev) => (prev ? { ...prev, drawings } : prev));
+    };
+
+    const onDrawCleared = ({ fadeMs = 450 }) => {
+      if (fadeTimerRef.current) clearTimeout(fadeTimerRef.current);
+      setDrawingsFading(true);
+      fadeTimerRef.current = setTimeout(() => {
+        setGameState((prev) => (prev ? { ...prev, drawings: [] } : prev));
+        setDrawingsFading(false);
+        fadeTimerRef.current = null;
+      }, fadeMs);
+    };
+
+    const onObjectsUpdated = (objects) => {
+      setGameState((prev) => (prev ? { ...prev, objects } : prev));
+    };
+
+    const onObjectMoved = ({ id, x, y }) => {
+      setGameState((prev) =>
+        prev
+          ? { ...prev, objects: (prev.objects || []).map((o) => (o.id === id ? { ...o, x, y } : o)) }
+          : prev
+      );
+    };
+
+    const onAnimUpdated = ({ animation }) => {
+      setGameState((prev) => (prev ? { ...prev, animation } : prev));
+    };
+
+    const onAnimFrameJump = ({ animation, teams, ball, objects, tweenMs }) => {
+      setGameState((prev) =>
+        prev ? { ...prev, animation, teams, ball, objects: objects ?? prev.objects } : prev
+      );
+      setTweenSignal({ id: Date.now() + Math.random(), durationMs: tweenMs ?? 1100 });
+    };
+
+    const onPlaysUpdated = (list) => {
+      if (Array.isArray(list)) setSavedPlays(list);
+    };
+
+    setConnected(socket.connected);
+    socket.on('connect', onConnect);
+    socket.on('disconnect', onDisconnect);
+    socket.on('clients:count', onClientsCount);
+    socket.on('state:sync', onSync);
+    socket.on('player:moved', onPlayerMoved);
+    socket.on('ball:moved', onBallMoved);
+    socket.on('formation:applied', onFormationApplied);
+    socket.on('field:inverted', onFieldInverted);
+    socket.on('customFormations:updated', onCustomFormations);
+    socket.on('team:updated', onTeamUpdated);
+    socket.on('clubs:updated', onClubsUpdated);
+    socket.on('club:saved', onClubSaved);
+    socket.on('visibility:updated', onVisibilityUpdated);
+    socket.on('background:updated', onBackgroundUpdated);
+    socket.on('draw:added', onDrawAdded);
+    socket.on('draw:sync', onDrawSync);
+    socket.on('draw:cleared', onDrawCleared);
+    socket.on('objects:updated', onObjectsUpdated);
+    socket.on('object:moved', onObjectMoved);
+    socket.on('anim:updated', onAnimUpdated);
+    socket.on('anim:frameJump', onAnimFrameJump);
+    socket.on('plays:updated', onPlaysUpdated);
+
+    socket.emit('state:request');
+
+    return () => {
+      socket.off('connect', onConnect);
+      socket.off('disconnect', onDisconnect);
+      socket.off('clients:count', onClientsCount);
+      socket.off('state:sync', onSync);
+      socket.off('player:moved', onPlayerMoved);
+      socket.off('ball:moved', onBallMoved);
+      socket.off('formation:applied', onFormationApplied);
+      socket.off('field:inverted', onFieldInverted);
+      socket.off('customFormations:updated', onCustomFormations);
+      socket.off('team:updated', onTeamUpdated);
+      socket.off('clubs:updated', onClubsUpdated);
+      socket.off('club:saved', onClubSaved);
+      socket.off('visibility:updated', onVisibilityUpdated);
+      socket.off('background:updated', onBackgroundUpdated);
+      socket.off('draw:added', onDrawAdded);
+      socket.off('draw:sync', onDrawSync);
+      socket.off('draw:cleared', onDrawCleared);
+      socket.off('objects:updated', onObjectsUpdated);
+      socket.off('object:moved', onObjectMoved);
+      socket.off('anim:updated', onAnimUpdated);
+      socket.off('anim:frameJump', onAnimFrameJump);
+      socket.off('plays:updated', onPlaysUpdated);
+    };
+  }, [triggerHighlight]);
+
+  // Actions
+  const handlePlayerMove = useCallback((teamId, playerId, x, y) => {
+    socketRef.current?.emit('player:move', { teamId, playerId, x, y });
+  }, []);
+
+  const handlePlayerMoveEnd = useCallback((teamId, playerId, x, y) => {
+    setGameState((prev) => {
+      if (!prev) return prev;
+      const team = prev.teams[teamId];
+      return {
+        ...prev,
+        teams: {
+          ...prev.teams,
+          [teamId]: {
+            ...team,
+            players: team.players.map((p) => (p.id === playerId ? { ...p, x, y } : p)),
+          },
+        },
+      };
+    });
+    socketRef.current?.emit('player:move:end', { teamId, playerId, x, y });
+  }, []);
+
+  const handleBallMove = useCallback((x, y) => {
+    socketRef.current?.emit('ball:move', { x, y });
+  }, []);
+
+  const handleBallMoveEnd = useCallback((x, y) => {
+    setGameState((prev) => (prev ? { ...prev, ball: { x, y } } : prev));
+    socketRef.current?.emit('ball:move:end', { x, y });
+  }, []);
+
+  const handleLiveStroke = useCallback((stroke) => {
+    socketRef.current?.emit('draw:live', stroke);
+  }, []);
+
+  const handleCommitStroke = useCallback((stroke) => {
+    setGameState((prev) => (prev ? { ...prev, drawings: [...prev.drawings, stroke] } : prev));
+    socketRef.current?.emit('draw:add', stroke);
+  }, []);
+
+  const handleEraseStroke = useCallback((id) => {
+    setGameState((prev) =>
+      prev ? { ...prev, drawings: prev.drawings.filter((d) => d.id !== id) } : prev
+    );
+    socketRef.current?.emit('draw:erase', { id });
+  }, []);
+
+  const toggleVisibility = (key) => {
+    if (!gameState) return;
+    socketRef.current?.emit('visibility:update', { [key]: !gameState.visibility[key] });
+  };
+
+  const setTeamFocusMode = (mode) => {
+    if (mode === 'both') {
+      socketRef.current?.emit('visibility:update', { showTeamA: true, showTeamB: true });
+      showToast('Exibindo ambos os times');
+    } else if (mode === 'A') {
+      socketRef.current?.emit('visibility:update', { showTeamA: true, showTeamB: false });
+      showToast(`Foco: ${gameState?.teams?.A?.name}`);
+    } else {
+      socketRef.current?.emit('visibility:update', { showTeamA: false, showTeamB: true });
+      showToast(`Foco: ${gameState?.teams?.B?.name}`);
+    }
+  };
+
+  const setBackgroundMode = (mode) => {
+    socketRef.current?.emit('background:update', { mode });
+    const labels = { '2d': 'Campo 2D', '3d': 'Perspectiva 3D', alpha: 'Fundo Transparente (Alpha)' };
+    showToast(`Saída vMix: ${labels[mode]}`);
+  };
+
+  const handleApplyPreset = (teamId, preset) => {
+    if (!gameState) return;
+    const baseSide = teamId === 'A' ? 'left' : 'right';
+    const side = gameState.sidesInverted ? (baseSide === 'left' ? 'right' : 'left') : baseSide;
+    const positions = computeFormationPositions(preset.id, side);
+    socketRef.current?.emit('formation:apply', {
+      teamId,
+      formationId: preset.id,
+      formationName: preset.name,
+      positions,
+    });
+    showToast(`${gameState.teams[teamId].abbr}: ${preset.name}`);
+  };
+
+  const handleApplyCustom = (teamId, custom) => {
+    socketRef.current?.emit('formation:apply', {
+      teamId,
+      formationId: custom.id,
+      formationName: custom.name,
+      positions: custom.positions,
+      ball: custom.ball,
+    });
+    showToast(`Formação aplicada: ${custom.name}`);
+  };
+
+  const handleSaveCustom = ({ name, teamId, includeBall }) => {
+    socketRef.current?.emit('formation:saveCustom', { name, teamId, includeBall });
+    showToast(`Salva: "${name}"`);
+  };
+
+  const handleDeleteCustom = (id) => {
+    socketRef.current?.emit('formation:deleteCustom', { id });
+    showToast('Formação removida');
+  };
+
+  const handleInvertSide = () => {
+    socketRef.current?.emit('field:invert');
+    showToast('Lados invertidos');
+  };
+
+  const toggleFullscreen = async () => {
+    try {
+      if (!document.fullscreenElement) {
+        await document.documentElement.requestFullscreen();
+      } else {
+        await document.exitFullscreen();
+      }
+    } catch {
+      showToast('Use "Adicionar à Tela Inicial" para tela cheia no iPad');
+    }
+  };
+
+  const copyControlUrl = () => {
+    const url = networkInfo?.controlUrl || window.location.href;
+    navigator.clipboard?.writeText(url);
+    setCopiedUrl(true);
+    setTimeout(() => setCopiedUrl(false), 1800);
+  };
+
+  const vis = gameState?.visibility || {};
+  const bgMode = gameState?.backgroundMode || '2d';
+
+  return (
+    <div className="fixed inset-0 flex flex-col bg-[#060a12] text-slate-100 overflow-hidden select-none">
+      {/* Top Broadcast Control Bar */}
+      <header className="h-11 sm:h-12 lg:h-13 shrink-0 flex items-center justify-between px-2 sm:px-3 border-b border-slate-800/90 bg-[#090f1d]/95 z-40 gap-1 overflow-x-auto no-scrollbar">
+        {/* Left: Brand & WS Status */}
+        <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2">
+            <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-emerald-500 to-teal-700 flex items-center justify-center shadow">
+              <Radio className="w-4 h-4 text-white" />
+            </div>
+            <div className="hidden sm:flex flex-col leading-none">
+              <span className="font-display font-extrabold text-base tracking-wider uppercase text-white">
+                TacticalBoard
+              </span>
+              <span className="text-[9px] font-bold tracking-[0.22em] text-amber-400 uppercase">
+                Broadcast Control
+              </span>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setShowNetworkPop((v) => !v)}
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-[11px] font-bold border transition cursor-pointer ${
+              connected
+                ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                : 'bg-rose-500/20 border-rose-500/50 text-rose-300 animate-pulse'
+            }`}
+          >
+            {connected ? <Wifi className="w-3.5 h-3.5" /> : <WifiOff className="w-3.5 h-3.5" />}
+            <span>{connected ? 'ONLINE' : 'OFFLINE'}</span>
+            {connected && (
+              <span className="text-[10px] opacity-75 ml-0.5 hidden md:inline">
+                ({clientsCount})
+              </span>
+            )}
+          </button>
+
+          {/* Network Info Popover */}
+          {showNetworkPop && (
+            <div className="absolute top-14 left-3 z-[90] broadcast-panel rounded-xl p-3.5 shadow-2xl w-72 space-y-2.5 border border-slate-700">
+              <div className="text-xs font-bold uppercase tracking-wider text-amber-400">
+                Conexão na Rede Local
+              </div>
+              <div className="space-y-1">
+                <div className="text-[10px] uppercase text-slate-400 font-semibold">
+                  Tablet (Control {networkInfo?.httpsEnabled ? 'HTTPS Seguro' : 'HTTP'})
+                </div>
+                <div className="flex items-center gap-1.5 bg-slate-950 rounded-lg px-2.5 py-1.5 border border-slate-800">
+                  <code className="text-[11px] text-emerald-300 truncate flex-1">
+                    {networkInfo?.controlUrl || window.location.href}
+                  </code>
+                  <button
+                    type="button"
+                    onClick={copyControlUrl}
+                    className="p-1 text-slate-400 hover:text-white cursor-pointer"
+                  >
+                    {copiedUrl ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                  </button>
+                </div>
+              </div>
+              {networkInfo?.caCertUrl && (
+                <a
+                  href={networkInfo.caCertUrl}
+                  className="block w-full text-center px-2.5 py-1.5 rounded-lg bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/40 text-amber-300 text-[11px] font-bold transition"
+                >
+                  Baixar Certificado CA (iPad / Android)
+                </a>
+              )}
+              <div className="space-y-1">
+                <div className="text-[10px] uppercase text-slate-400 font-semibold">vMix Browser Input</div>
+                <div className="flex items-center gap-1.5 bg-slate-950 rounded-lg px-2.5 py-1.5 border border-slate-800">
+                  <code className="text-[11px] text-sky-300 truncate flex-1">
+                    {networkInfo?.vmixUrl || `${window.location.origin}/vmix`}
+                  </code>
+                  <a
+                    href="/vmix"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-[10px] font-bold text-amber-400 hover:underline shrink-0"
+                  >
+                    Abrir
+                  </a>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Center: Primary Quick Actions */}
+        <div className="flex items-center gap-1 sm:gap-1.5 lg:gap-2 shrink-0">
+          {/* Keyframe Animation Studio & Objects Buttons */}
+          <button
+            type="button"
+            onClick={() => setShowTimeline((v) => !v)}
+            className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition active:scale-95 cursor-pointer ${
+              showTimeline
+                ? 'bg-emerald-600 text-white shadow-lg'
+                : 'bg-slate-800/90 hover:bg-slate-700 text-white border border-slate-700'
+            }`}
+            title="Abrir / Ocultar Timeline de Animação Frame a Frame"
+          >
+            <Film className="w-4 h-4" />
+            <span className="hidden md:inline">Animação</span>
+            {(gameState?.animation?.frames?.length || 0) > 0 && (
+              <span className="px-1.5 py-0.5 rounded-full bg-black/30 text-[10px] font-black leading-none">
+                {gameState.animation.frames.length}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowObjects((v) => !v)}
+            className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition active:scale-95 cursor-pointer ${
+              showObjects
+                ? 'bg-amber-400 text-slate-950 shadow-lg'
+                : 'bg-slate-800/90 hover:bg-slate-700 text-white border border-slate-700'
+            }`}
+            title="Inserir cones, mini-gols, barreiras, textos, etc."
+          >
+            <Box className="w-4 h-4" />
+            <span className="hidden md:inline">Objetos</span>
+            {(gameState?.objects?.length || 0) > 0 && (
+              <span className="px-1.5 py-0.5 rounded-full bg-black/25 text-[10px] font-black leading-none">
+                {gameState.objects.length}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowFormations((v) => !v)}
+            className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition active:scale-95 cursor-pointer ${
+              showFormations
+                ? 'bg-amber-400 text-slate-950 shadow-lg'
+                : 'bg-slate-800/90 hover:bg-slate-700 text-white border border-slate-700'
+            }`}
+          >
+            <LayoutGrid className="w-4 h-4" />
+            <span className="hidden md:inline">Formações</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowTeamsModal(true)}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-white text-xs font-bold transition active:scale-95 cursor-pointer"
+          >
+            <Users className="w-4 h-4 text-sky-400" />
+            <span className="hidden md:inline">Times</span>
+            {clubs.length > 0 && (
+              <span className="hidden sm:inline px-1.5 py-0.5 rounded-full bg-amber-400/20 text-amber-300 text-[10px] font-black leading-none">
+                {clubs.length}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={handleInvertSide}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-white text-xs font-bold transition active:scale-95 cursor-pointer"
+            title="Inverter Lado de Ataque"
+          >
+            <ArrowLeftRight className="w-4 h-4 text-emerald-400" />
+            <span className="hidden lg:inline">Inverter</span>
+          </button>
+
+          {/* Undo / Redo */}
+          <div className="flex items-center bg-slate-900 border border-slate-800 rounded-xl overflow-hidden ml-1">
+            <button
+              type="button"
+              onClick={() => socketRef.current?.emit('draw:undo')}
+              className="p-2 hover:bg-slate-800 text-slate-200 cursor-pointer active:scale-90 transition"
+              title="Desfazer (Undo)"
+            >
+              <Undo2 className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => socketRef.current?.emit('draw:redo')}
+              className="p-2 hover:bg-slate-800 text-slate-200 border-l border-slate-800 cursor-pointer active:scale-90 transition"
+              title="Refazer (Redo)"
+            >
+              <Redo2 className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Right: Big Clear Drawings + Fullscreen + Panel Toggles */}
+        <div className="flex items-center gap-1.5 sm:gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              socketRef.current?.emit('draw:clear');
+              showToast('Desenhos limpos');
+            }}
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold uppercase tracking-wide shadow-lg shadow-rose-900/40 active:scale-95 transition cursor-pointer"
+          >
+            <Trash2 className="w-4 h-4" />
+            <span className="hidden sm:inline">Limpar</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleFullscreen}
+            className="p-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 border border-slate-700 cursor-pointer hidden sm:flex"
+            title="Tela Cheia"
+          >
+            {isFullscreen ? <Minimize className="w-4 h-4" /> : <Maximize className="w-4 h-4" />}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setLeftOpen((v) => !v)}
+            className="p-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 border border-slate-700 cursor-pointer"
+            title="Alternar barra de desenho"
+          >
+            {leftOpen ? <PanelLeftClose className="w-4 h-4" /> : <PanelLeftOpen className="w-4 h-4" />}
+          </button>
+          <button
+            type="button"
+            onClick={() => setRightOpen((v) => !v)}
+            className="p-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 border border-slate-700 cursor-pointer"
+            title="Alternar painel de exibição"
+          >
+            {rightOpen ? <PanelRightClose className="w-4 h-4" /> : <PanelRightOpen className="w-4 h-4" />}
+          </button>
+        </div>
+      </header>
+
+      {/* Main Workspace */}
+      <div className="flex-1 flex min-h-0 relative overflow-hidden">
+        {/* Left Retractable Telestrator Dock */}
+        <aside
+          className={`shrink-0 flex flex-col gap-1 sm:gap-1.5 bg-[#090f1d] border-r border-slate-800/90 transition-all duration-200 overflow-y-auto no-scrollbar ${
+            leftOpen ? 'w-[58px] sm:w-[68px] lg:w-[78px] p-1 sm:p-1.5' : 'w-0 p-0 border-r-0 overflow-hidden'
+          }`}
+        >
+          {/* Drawing Tools */}
+          <div className="flex flex-col gap-1">
+            {DRAWING_TOOLS.map((tool) => {
+              const Icon = tool.icon;
+              const active = activeTool === tool.id;
+              return (
+                <button
+                  key={tool.id}
+                  type="button"
+                  onClick={() => setActiveTool(tool.id)}
+                  className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-[9.5px] font-bold transition active:scale-95 cursor-pointer ${
+                    active
+                      ? 'bg-amber-400 text-slate-950 shadow-lg shadow-amber-500/20'
+                      : 'bg-slate-900/90 text-slate-300 hover:bg-slate-800 border border-slate-800'
+                  }`}
+                >
+                  <Icon className="w-4 h-4" />
+                  <span>{tool.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Flip Curve direction button (visible when Curved Arrow selected) */}
+          {activeTool === 'curvedArrow' && (
+            <button
+              type="button"
+              onClick={() => setCurveFlip((f) => !f)}
+              className="flex flex-col items-center justify-center gap-0.5 py-1 rounded-xl bg-sky-500/20 border border-sky-400/40 text-sky-300 text-[9px] font-bold cursor-pointer active:scale-95"
+              title="Inverter curvatura da seta"
+            >
+              <FlipHorizontal2 className="w-4 h-4" />
+              <span>{curveFlip ? 'Arco B' : 'Arco A'}</span>
+            </button>
+          )}
+
+          {/* Color Palette */}
+          <div className="border-t border-slate-800 pt-1.5 flex flex-col items-center gap-1.5">
+            {STROKE_COLORS.map((c) => {
+              const active = strokeColor === c.hex;
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => {
+                    setStrokeColor(c.hex);
+                    if (activeTool === 'select' || activeTool === 'eraser') setActiveTool('pen');
+                  }}
+                  title={c.label}
+                  className={`w-7 h-7 rounded-full border-2 transition cursor-pointer active:scale-90 ${
+                    active ? 'scale-110 border-white ring-2 ring-amber-400/60 shadow-lg' : 'border-slate-700'
+                  }`}
+                  style={{ background: c.hex }}
+                />
+              );
+            })}
+          </div>
+
+          {/* Stroke Weight */}
+          <div className="border-t border-slate-800 pt-1.5 flex flex-col items-center gap-1">
+            {[
+              { w: 4, label: 'Fino' },
+              { w: 6, label: 'Méd' },
+              { w: 10, label: 'Gros' },
+            ].map((sz) => (
+              <button
+                key={sz.w}
+                type="button"
+                onClick={() => setStrokeWidth(sz.w)}
+                className={`w-full py-1 rounded-lg flex items-center justify-center gap-1 text-[9px] font-bold cursor-pointer ${
+                  strokeWidth === sz.w
+                    ? 'bg-slate-700 text-white ring-1 ring-amber-400'
+                    : 'bg-slate-900 text-slate-400 hover:bg-slate-800'
+                }`}
+              >
+                <span
+                  className="rounded-full bg-current inline-block"
+                  style={{ width: `${sz.w + 2}px`, height: `${sz.w + 2}px` }}
+                />
+              </button>
+            ))}
+          </div>
+        </aside>
+
+        {/* Center Interactive Tactical Pitch */}
+        <main className="flex-1 min-w-0 min-h-0 flex items-center justify-center p-1 sm:p-2 lg:p-3 bg-[radial-gradient(circle_at_center,#101a2e_0%,#060a12_100%)] overflow-hidden relative">
+          {/* Active Tool Hint Pill (hidden on very short tablet viewports to maximize pitch) */}
+          <div className="hidden lg:flex absolute top-2 left-1/2 -translate-x-1/2 z-30 pointer-events-none items-center gap-2 px-3 py-1 rounded-full bg-slate-950/75 border border-slate-700/60 text-[10px] font-semibold text-slate-300 backdrop-blur">
+            <span
+              className="w-2 h-2 rounded-full"
+              style={{ background: activeTool === 'select' ? '#22c55e' : strokeColor }}
+            />
+            {activeTool === 'select'
+              ? 'Modo Mover — arraste jogadores ou a bola'
+              : activeTool === 'polygon'
+              ? 'Zona — toque para criar vértices e feche a área'
+              : activeTool === 'eraser'
+              ? 'Borracha — toque ou deslize sobre um desenho'
+              : `Telestrator: ${DRAWING_TOOLS.find((t) => t.id === activeTool)?.label}`}
+          </div>
+
+          <div
+            className="w-full h-full flex items-center justify-center min-w-0 min-h-0"
+            style={{
+              backgroundImage:
+                bgMode === 'alpha'
+                  ? 'linear-gradient(45deg, rgba(255,255,255,0.06) 25%, transparent 25%), linear-gradient(-45deg, rgba(255,255,255,0.06) 25%, transparent 25%), linear-gradient(45deg, transparent 75%, rgba(255,255,255,0.06) 75%), linear-gradient(-45deg, transparent 75%, rgba(255,255,255,0.06) 75%)'
+                  : 'none',
+              backgroundSize: '24px 24px',
+              backgroundPosition: '0 0, 0 12px, 12px -12px, -12px 0px',
+              borderRadius: '10px',
+            }}
+          >
+            <TacticalStage
+              gameState={gameState}
+              interactive={true}
+              activeTool={activeTool}
+              strokeColor={strokeColor}
+              strokeWidth={strokeWidth}
+              curveFlip={curveFlip}
+              drawingsFading={drawingsFading}
+              tweenSignal={tweenSignal}
+              substituteHighlightId={substituteHighlightId}
+              showGhostTrails={showGhostTrails}
+              selectedObjectId={selectedObjectId}
+              onSelectObject={setSelectedObjectId}
+              onPlayerMove={handlePlayerMove}
+              onPlayerMoveEnd={handlePlayerMoveEnd}
+              onBallMove={handleBallMove}
+              onBallMoveEnd={handleBallMoveEnd}
+              onObjectMove={(id, x, y) => socketRef.current?.emit('object:move', { id, x, y })}
+              onObjectMoveEnd={(id, x, y) => {
+                setGameState((prev) =>
+                  prev
+                    ? { ...prev, objects: (prev.objects || []).map((o) => (o.id === id ? { ...o, x, y } : o)) }
+                    : prev
+                );
+                socketRef.current?.emit('object:move:end', { id, x, y });
+              }}
+              onRotateObject={(obj) => {
+                socketRef.current?.emit('object:update', {
+                  id: obj.id,
+                  patch: { rotation: ((obj.rotation || 0) + 45) % 360 },
+                });
+              }}
+              onRemoveObject={(id) => {
+                setSelectedObjectId(null);
+                socketRef.current?.emit('object:remove', { id });
+                showToast('Objeto removido');
+              }}
+              onLiveStroke={handleLiveStroke}
+              onCommitStroke={handleCommitStroke}
+              onEraseStroke={handleEraseStroke}
+            />
+          </div>
+        </main>
+
+        {/* Right Retractable Broadcast Options Dock (hidden by default) */}
+        <aside
+          className={`shrink-0 flex flex-col gap-2 sm:gap-2.5 bg-[#090f1d] border-l border-slate-800/90 transition-all duration-200 overflow-y-auto no-scrollbar ${
+            rightOpen ? 'w-[152px] sm:w-[168px] lg:w-[186px] p-2' : 'w-0 p-0 border-l-0 overflow-hidden'
+          }`}
+        >
+          {/* Team Focus Mode */}
+          {gameState && (
+            <div className="space-y-1.5">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                Análise de Time
+              </div>
+              <div className="grid grid-cols-1 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setTeamFocusMode('both')}
+                  className={`px-3 py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                    vis.showTeamA && vis.showTeamB
+                      ? 'bg-slate-700 border-slate-500 text-white'
+                      : 'bg-slate-900 border-slate-800 text-slate-400'
+                  }`}
+                >
+                  Ambos os Times
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTeamFocusMode('A')}
+                  className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                    vis.showTeamA && !vis.showTeamB
+                      ? 'bg-slate-700 border-amber-400 text-white'
+                      : 'bg-slate-900 border-slate-800 text-slate-300'
+                  }`}
+                >
+                  <span
+                    className="w-3 h-3 rounded-full shrink-0 border"
+                    style={{
+                      background: gameState.teams.A.primaryColor,
+                      borderColor: gameState.teams.A.secondaryColor,
+                    }}
+                  />
+                  Só {gameState.teams.A.abbr}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTeamFocusMode('B')}
+                  className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                    !vis.showTeamA && vis.showTeamB
+                      ? 'bg-slate-700 border-amber-400 text-white'
+                      : 'bg-slate-900 border-slate-800 text-slate-300'
+                  }`}
+                >
+                  <span
+                    className="w-3 h-3 rounded-full shrink-0 border"
+                    style={{
+                      background: gameState.teams.B.primaryColor,
+                      borderColor: gameState.teams.B.secondaryColor,
+                    }}
+                  />
+                  Só {gameState.teams.B.abbr}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Visibility Toggles (Ball, Names, Numbers default ON) */}
+          <div className="space-y-1.5 border-t border-slate-800 pt-2.5">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              Visualização
+            </div>
+            <div className="flex flex-col gap-1.5">
+              {[
+                { key: 'showBall', label: 'Bola' },
+                { key: 'showNames', label: 'Nomes' },
+                { key: 'showNumbers', label: 'Números' },
+                { key: 'showScorebug', label: 'Placar Tático' },
+              ].map((item) => {
+                const on = Boolean(vis[item.key]);
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => toggleVisibility(item.key)}
+                    className={`flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold border transition active:scale-95 cursor-pointer ${
+                      on
+                        ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-200'
+                        : 'bg-slate-900 border-slate-800 text-slate-500'
+                    }`}
+                  >
+                    <span>{item.label}</span>
+                    {on ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Quick Reset */}
+          <div className="mt-auto border-t border-slate-800 pt-2.5">
+            <button
+              type="button"
+              onClick={() => {
+                if (window.confirm('Restaurar times, posições e desenhos para o padrão inicial?')) {
+                  socketRef.current?.emit('state:reset');
+                  showToast('Estado restaurado');
+                }
+              }}
+              className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 hover:bg-rose-950/50 border border-slate-800 hover:border-rose-500/40 text-slate-400 hover:text-rose-300 text-[11px] font-semibold transition cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              Resetar Campo
+            </button>
+          </div>
+        </aside>
+      </div>
+
+      {/* Bottom Keyframe Frame-by-Frame Animation Timeline */}
+      <AnimationTimeline
+        isOpen={showTimeline}
+        onClose={() => setShowTimeline(false)}
+        animation={gameState?.animation}
+        savedPlays={savedPlays}
+        showGhostTrails={showGhostTrails}
+        onToggleGhostTrails={() => setShowGhostTrails((v) => !v)}
+        onCaptureFrame={() => {
+          socketRef.current?.emit('anim:captureFrame');
+          showToast('Quadro capturado!');
+        }}
+        onOverwriteFrame={(index) => {
+          socketRef.current?.emit('anim:overwriteFrame', { index });
+          showToast(`Quadro #${index + 1} atualizado`);
+        }}
+        onDuplicateFrame={(index) => {
+          socketRef.current?.emit('anim:duplicateFrame', { index });
+          showToast('Quadro duplicado');
+        }}
+        onDeleteFrame={(index) => {
+          socketRef.current?.emit('anim:deleteFrame', { index });
+          showToast('Quadro removido');
+        }}
+        onSelectFrame={(index) => socketRef.current?.emit('anim:selectFrame', { index })}
+        onPlay={() => socketRef.current?.emit('anim:play')}
+        onPause={() => socketRef.current?.emit('anim:pause')}
+        onStop={() => socketRef.current?.emit('anim:stop')}
+        onSetConfig={(patch) => socketRef.current?.emit('anim:setConfig', patch)}
+        onClearFrames={() => {
+          socketRef.current?.emit('anim:clearFrames');
+          showToast('Timeline limpa');
+        }}
+        onSavePlay={(name) => {
+          socketRef.current?.emit('play:save', { name });
+          showToast(`Jogada "${name}" salva no banco!`);
+        }}
+        onLoadPlay={(id) => {
+          socketRef.current?.emit('play:load', { id });
+          showToast('Jogada carregada');
+        }}
+        onDeletePlay={(id) => {
+          socketRef.current?.emit('play:delete', { id });
+          showToast('Jogada excluída');
+        }}
+      />
+
+      {/* Objects & Equipment Palette */}
+      <ObjectsPalette
+        isOpen={showObjects}
+        onClose={() => setShowObjects(false)}
+        objectsCount={gameState?.objects?.length || 0}
+        onAddObject={(obj) => {
+          socketRef.current?.emit('object:add', obj);
+          setActiveTool('select');
+          showToast('Objeto inserido — arraste no campo');
+        }}
+        onClearObjects={() => {
+          setSelectedObjectId(null);
+          socketRef.current?.emit('object:clear');
+          showToast('Objetos removidos');
+        }}
+      />
+
+      {/* Retractable Bottom Formation Drawer */}
+      <FormationDrawer
+        isOpen={showFormations}
+        onClose={() => setShowFormations(false)}
+        teams={gameState?.teams}
+        customFormations={gameState?.customFormations || []}
+        onApplyPreset={handleApplyPreset}
+        onApplyCustom={handleApplyCustom}
+        onSaveCustom={handleSaveCustom}
+        onDeleteCustom={handleDeleteCustom}
+        onInvertSide={handleInvertSide}
+      />
+
+      {/* Team, Logo & SQLite Database Modal */}
+      <TeamManagerModal
+        isOpen={showTeamsModal}
+        onClose={() => setShowTeamsModal(false)}
+        teams={gameState?.teams}
+        clubs={clubs}
+        onUpdateTeam={(teamId, patch) => socketRef.current?.emit('team:update', { teamId, patch })}
+        onUpdatePlayer={(teamId, playerId, patch) =>
+          socketRef.current?.emit('player:update', { teamId, playerId, patch })
+        }
+        onAddPlayer={(teamId, payload) =>
+          socketRef.current?.emit('player:add', { teamId, ...payload })
+        }
+        onRemovePlayer={(teamId, playerId) =>
+          socketRef.current?.emit('player:remove', { teamId, playerId })
+        }
+        onSubstitute={(teamId, outPlayerId, inPlayerId) => {
+          socketRef.current?.emit('player:substitute', { teamId, outPlayerId, inPlayerId });
+          showToast('Substituição realizada');
+        }}
+        onLoadClubToPitch={(clubId, teamId) => {
+          socketRef.current?.emit('club:loadToPitch', { clubId, teamId });
+        }}
+        onSaveTeamToDb={(teamId, asNew, nameOverride) => {
+          socketRef.current?.emit('club:saveFromPitch', { teamId, asNew, nameOverride });
+        }}
+        onRefreshClubs={refreshClubs}
+        onNotify={showToast}
+      />
+
+      <Toast message={toast} />
+    </div>
+  );
+}

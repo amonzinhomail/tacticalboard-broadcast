@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/broadcast_bg">
+
+    <!-- Fullscreen Hardware-Accelerated WebView -->
+    <WebView
+        android:id="@+id/webview"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:overScrollMode="never"
+        android:scrollbars="none" />
+
+    <!-- Subtle loading bar while initial page connects -->
+    <ProgressBar
+        android:id="@+id/progress_bar"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent"
+        android:layout_height="4dp"
+        android:layout_gravity="top"
+        android:indeterminate="false"
+        android:max="100"
+        android:progressTint="@color/broadcast_gold"
+        android:progressBackgroundTint="#1E293B"
+        android:visibility="gone" />
+
+    <!-- Discreet Floating Settings Button (bottom-left edge, semi-transparent so it never blocks gameplay) -->
+    <ImageButton
+        android:id="@+id/btn_settings"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:layout_gravity="bottom|start"
+        android:layout_margin="10dp"
+        android:alpha="0.32"
+        android:background="@drawable/bg_fab_subtle"
+        android:contentDescription="Configurações do Servidor"
+        android:padding="9dp"
+        android:src="@android:drawable/ic_menu_preferences"
+        android:tint="@color/broadcast_gold" />
+
+    <!-- Broadcast Offline / Connection Error Overlay -->
+    <LinearLayout
+        android:id="@+id/offline_overlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/broadcast_bg"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:padding="32dp"
+        android:visibility="gone">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:letterSpacing="0.12"
+            android:text="TACTICALBOARD BROADCAST"
+            android:textColor="@color/broadcast_gold"
+            android:textSize="22sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tv_error_title"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="Não foi possível conectar ao servidor"
+            android:textColor="@color/broadcast_text"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tv_error_detail"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="center"
+            android:maxWidth="560dp"
+            android:textColor="@color/broadcast_muted"
+            android:textSize="13sp" />
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btn_retry"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:backgroundTint="@color/broadcast_emerald"
+                android:paddingHorizontal="24dp"
+                android:text="Tentar Novamente"
+                android:textAllCaps="true"
+                android:textColor="#04130D"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/btn_change_url"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:layout_marginStart="12dp"
+                android:backgroundTint="#1E293B"
+                android:paddingHorizontal="20dp"
+                android:text="Alterar URL"
+                android:textAllCaps="true"
+                android:textColor="@color/broadcast_text"
+                android:textStyle="bold" />
+        </LinearLayout>
+    </LinearLayout>
+
+</FrameLayout>

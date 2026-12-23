@@ -1,0 +1,8 @@
+<resources>
+    <color name="broadcast_bg">#070B14</color>
+    <color name="broadcast_panel">#0D1424</color>
+    <color name="broadcast_gold">#FACC15</color>
+    <color name="broadcast_emerald">#10B981</color>
+    <color name="broadcast_text">#F1F5F9</color>
+    <color name="broadcast_muted">#94A3B8</color>
+</resources>

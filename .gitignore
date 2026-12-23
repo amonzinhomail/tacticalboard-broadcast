@@ -1,0 +1,39 @@
+# Dependencies
+node_modules/
+server/node_modules/
+client/node_modules/
+
+# Build outputs
+client/dist/
+dist/
+build/
+
+# Secrets & local TLS certificates
+server/certs/
+*.key
+*.pem
+*.csr
+*.srl
+*.crt
+.env
+.env.*
+
+# Runtime local database & uploads (auto-seeded on first start)
+server/tacticalboard.db
+server/tacticalboard.db-wal
+server/tacticalboard.db-shm
+server/data.json
+server/uploads/
+
+# Android build artifacts & machine-specific config
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+*.apk
+*.aab
+
+# Logs & OS files
+*.log
+.DS_Store
+Thumbs.db
