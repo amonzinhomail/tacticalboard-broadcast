@@ -32,10 +32,10 @@ export default function FormationDrawer({
 
   return (
     <div
-      className="fixed bottom-0 left-0 right-0 z-[85] broadcast-panel border-t border-slate-700/80 shadow-[0_-16px_50px_rgba(0,0,0,0.6)] max-h-[55vh] flex flex-col"
+      className="fixed bottom-0 left-0 right-0 z-[85] broadcast-panel border-t border-slate-700/80 shadow-[0_-16px_50px_rgba(0,0,0,0.6)] max-h-[65vh] sm:max-h-[55vh] flex flex-col"
     >
       {/* Top Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-slate-800">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-3 sm:px-4 py-2.5 border-b border-slate-800">
         <div className="flex items-center gap-3">
           <LayoutGrid className="w-4 h-4 text-amber-400" />
           <span className="font-display font-bold uppercase tracking-wider text-base text-white">

@@ -337,15 +337,15 @@ export default function TeamManagerModal({
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Header */}
-        <div className="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-5 py-3 border-b border-slate-800 bg-[#0d1628]">
-          <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3 sm:px-5 py-2.5 sm:py-3 border-b border-slate-800 bg-[#0d1628]">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
             <Shield className="w-5 h-5 text-amber-400" />
-            <h2 className="font-display font-bold text-xl tracking-wide uppercase text-white">
+            <h2 className="font-display font-bold text-lg sm:text-xl tracking-wide uppercase text-white">
               Times, Logomarcas & Elencos
             </h2>
 
             {/* Main Mode Switcher: Em Campo vs Banco de Times */}
-            <div className="flex items-center bg-slate-950 rounded-xl p-1 border border-slate-800 ml-2">
+            <div className="flex items-center bg-slate-950 rounded-xl p-1 border border-slate-800 sm:ml-2">
               <button
                 type="button"
                 onClick={() => {

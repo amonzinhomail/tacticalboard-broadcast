@@ -19,7 +19,7 @@ export default function ObjectsPalette({ isOpen, onClose, objectsCount = 0, onAd
   };
 
   return (
-    <div className="fixed top-14 right-3 sm:right-auto sm:left-1/2 sm:-translate-x-1/2 z-[88] w-[320px] sm:w-[460px] broadcast-panel rounded-2xl p-3.5 shadow-2xl border border-slate-700/80 space-y-3">
+    <div className="fixed top-14 left-1/2 -translate-x-1/2 z-[88] w-[min(94vw,460px)] max-h-[78vh] overflow-y-auto broadcast-panel rounded-2xl p-3.5 shadow-2xl border border-slate-700/80 space-y-3">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Box className="w-4 h-4 text-amber-400" />

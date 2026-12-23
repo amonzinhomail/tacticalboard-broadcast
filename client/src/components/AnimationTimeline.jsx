@@ -235,7 +235,7 @@ export default function AnimationTimeline({
 
           {/* Saved Plays Popover */}
           {showPlaysPop && (
-            <div className="absolute bottom-12 right-0 w-72 broadcast-panel rounded-xl p-3 shadow-2xl border border-slate-700 space-y-2.5 z-[95]">
+            <div className="fixed bottom-28 left-1/2 -translate-x-1/2 sm:translate-x-0 sm:left-auto sm:right-3 sm:bottom-24 w-[min(92vw,300px)] broadcast-panel rounded-xl p-3 shadow-2xl border border-slate-700 space-y-2.5 z-[95]">
               <div className="text-[11px] font-bold uppercase tracking-wider text-amber-400">
                 Jogadas Salvas (SQLite)
               </div>

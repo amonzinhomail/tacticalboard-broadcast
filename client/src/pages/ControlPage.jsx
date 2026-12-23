@@ -87,6 +87,20 @@ export default function ControlPage() {
   // UI Panels (right options panel starts hidden by default — click to open)
   const [leftOpen, setLeftOpen] = useState(true);
   const [rightOpen, setRightOpen] = useState(false);
+  const [isPortrait, setIsPortrait] = useState(() =>
+    typeof window !== 'undefined' ? window.innerHeight > window.innerWidth : false
+  );
+
+  useEffect(() => {
+    const check = () => setIsPortrait(window.innerHeight > window.innerWidth);
+    check();
+    window.addEventListener('resize', check);
+    window.addEventListener('orientationchange', check);
+    return () => {
+      window.removeEventListener('resize', check);
+      window.removeEventListener('orientationchange', check);
+    };
+  }, []);
   const [showTeamsModal, setShowTeamsModal] = useState(false);
   const [showFormations, setShowFormations] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -453,9 +467,9 @@ export default function ControlPage() {
   return (
     <div className="fixed inset-0 flex flex-col bg-[#060a12] text-slate-100 overflow-hidden select-none">
       {/* Top Broadcast Control Bar */}
-      <header className="h-11 sm:h-12 lg:h-13 shrink-0 flex items-center justify-between px-2 sm:px-3 border-b border-slate-800/90 bg-[#090f1d]/95 z-40 gap-1 overflow-x-auto no-scrollbar">
+      <header className="h-11 sm:h-12 lg:h-13 shrink-0 flex items-center justify-between px-1.5 sm:px-3 border-b border-slate-800/90 bg-[#090f1d]/95 z-40 gap-1 sm:gap-2 overflow-x-auto no-scrollbar">
         {/* Left: Brand & WS Status */}
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
           <div className="flex items-center gap-2">
             <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-emerald-500 to-teal-700 flex items-center justify-center shadow">
               <Radio className="w-4 h-4 text-white" />
@@ -473,70 +487,20 @@ export default function ControlPage() {
           <button
             type="button"
             onClick={() => setShowNetworkPop((v) => !v)}
-            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-[11px] font-bold border transition cursor-pointer ${
+            className={`flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-full text-[10px] sm:text-[11px] font-bold border transition cursor-pointer ${
               connected
                 ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
                 : 'bg-rose-500/20 border-rose-500/50 text-rose-300 animate-pulse'
             }`}
           >
             {connected ? <Wifi className="w-3.5 h-3.5" /> : <WifiOff className="w-3.5 h-3.5" />}
-            <span>{connected ? 'ONLINE' : 'OFFLINE'}</span>
+            <span className="hidden sm:inline">{connected ? 'ONLINE' : 'OFFLINE'}</span>
             {connected && (
               <span className="text-[10px] opacity-75 ml-0.5 hidden md:inline">
                 ({clientsCount})
               </span>
             )}
           </button>
-
-          {/* Network Info Popover */}
-          {showNetworkPop && (
-            <div className="absolute top-14 left-3 z-[90] broadcast-panel rounded-xl p-3.5 shadow-2xl w-72 space-y-2.5 border border-slate-700">
-              <div className="text-xs font-bold uppercase tracking-wider text-amber-400">
-                Conexão na Rede Local
-              </div>
-              <div className="space-y-1">
-                <div className="text-[10px] uppercase text-slate-400 font-semibold">
-                  Tablet (Control {networkInfo?.httpsEnabled ? 'HTTPS Seguro' : 'HTTP'})
-                </div>
-                <div className="flex items-center gap-1.5 bg-slate-950 rounded-lg px-2.5 py-1.5 border border-slate-800">
-                  <code className="text-[11px] text-emerald-300 truncate flex-1">
-                    {networkInfo?.controlUrl || window.location.href}
-                  </code>
-                  <button
-                    type="button"
-                    onClick={copyControlUrl}
-                    className="p-1 text-slate-400 hover:text-white cursor-pointer"
-                  >
-                    {copiedUrl ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                  </button>
-                </div>
-              </div>
-              {networkInfo?.caCertUrl && (
-                <a
-                  href={networkInfo.caCertUrl}
-                  className="block w-full text-center px-2.5 py-1.5 rounded-lg bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/40 text-amber-300 text-[11px] font-bold transition"
-                >
-                  Baixar Certificado CA (iPad / Android)
-                </a>
-              )}
-              <div className="space-y-1">
-                <div className="text-[10px] uppercase text-slate-400 font-semibold">vMix Browser Input</div>
-                <div className="flex items-center gap-1.5 bg-slate-950 rounded-lg px-2.5 py-1.5 border border-slate-800">
-                  <code className="text-[11px] text-sky-300 truncate flex-1">
-                    {networkInfo?.vmixUrl || `${window.location.origin}/vmix`}
-                  </code>
-                  <a
-                    href="/vmix"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-[10px] font-bold text-amber-400 hover:underline shrink-0"
-                  >
-                    Abrir
-                  </a>
-                </div>
-              </div>
-            </div>
-          )}
         </div>
 
         {/* Center: Primary Quick Actions */}
@@ -545,7 +509,7 @@ export default function ControlPage() {
           <button
             type="button"
             onClick={() => setShowTimeline((v) => !v)}
-            className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition active:scale-95 cursor-pointer ${
+            className={`flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 sm:py-2 rounded-xl text-xs font-bold transition active:scale-95 cursor-pointer ${
               showTimeline
                 ? 'bg-emerald-600 text-white shadow-lg'
                 : 'bg-slate-800/90 hover:bg-slate-700 text-white border border-slate-700'
@@ -564,7 +528,7 @@ export default function ControlPage() {
           <button
             type="button"
             onClick={() => setShowObjects((v) => !v)}
-            className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition active:scale-95 cursor-pointer ${
+            className={`flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 sm:py-2 rounded-xl text-xs font-bold transition active:scale-95 cursor-pointer ${
               showObjects
                 ? 'bg-amber-400 text-slate-950 shadow-lg'
                 : 'bg-slate-800/90 hover:bg-slate-700 text-white border border-slate-700'
@@ -583,7 +547,7 @@ export default function ControlPage() {
           <button
             type="button"
             onClick={() => setShowFormations((v) => !v)}
-            className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition active:scale-95 cursor-pointer ${
+            className={`flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 sm:py-2 rounded-xl text-xs font-bold transition active:scale-95 cursor-pointer ${
               showFormations
                 ? 'bg-amber-400 text-slate-950 shadow-lg'
                 : 'bg-slate-800/90 hover:bg-slate-700 text-white border border-slate-700'
@@ -596,7 +560,7 @@ export default function ControlPage() {
           <button
             type="button"
             onClick={() => setShowTeamsModal(true)}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-white text-xs font-bold transition active:scale-95 cursor-pointer"
+            className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 sm:py-2 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-white text-xs font-bold transition active:scale-95 cursor-pointer"
           >
             <Users className="w-4 h-4 text-sky-400" />
             <span className="hidden md:inline">Times</span>
@@ -610,7 +574,7 @@ export default function ControlPage() {
           <button
             type="button"
             onClick={handleInvertSide}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-white text-xs font-bold transition active:scale-95 cursor-pointer"
+            className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 sm:py-2 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-white text-xs font-bold transition active:scale-95 cursor-pointer"
             title="Inverter Lado de Ataque"
           >
             <ArrowLeftRight className="w-4 h-4 text-emerald-400" />
@@ -626,7 +590,7 @@ export default function ControlPage() {
                 showToast('Campo resetado');
               }
             }}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/30 border border-amber-400/50 text-amber-300 text-xs font-bold transition active:scale-95 cursor-pointer"
+            className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 sm:py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/30 border border-amber-400/50 text-amber-300 text-xs font-bold transition active:scale-95 cursor-pointer"
             title="Resetar Campo"
           >
             <RotateCcw className="w-4 h-4" />
@@ -634,11 +598,11 @@ export default function ControlPage() {
           </button>
 
           {/* Undo / Redo */}
-          <div className="flex items-center bg-slate-900 border border-slate-800 rounded-xl overflow-hidden ml-1">
+          <div className="flex items-center bg-slate-900 border border-slate-800 rounded-xl overflow-hidden ml-0.5 sm:ml-1">
             <button
               type="button"
               onClick={() => socketRef.current?.emit('draw:undo')}
-              className="p-2 hover:bg-slate-800 text-slate-200 cursor-pointer active:scale-90 transition"
+              className="p-1.5 sm:p-2 hover:bg-slate-800 text-slate-200 cursor-pointer active:scale-90 transition"
               title="Desfazer (Undo)"
             >
               <Undo2 className="w-4 h-4" />
@@ -646,7 +610,7 @@ export default function ControlPage() {
             <button
               type="button"
               onClick={() => socketRef.current?.emit('draw:redo')}
-              className="p-2 hover:bg-slate-800 text-slate-200 border-l border-slate-800 cursor-pointer active:scale-90 transition"
+              className="p-1.5 sm:p-2 hover:bg-slate-800 text-slate-200 border-l border-slate-800 cursor-pointer active:scale-90 transition"
               title="Refazer (Redo)"
             >
               <Redo2 className="w-4 h-4" />
@@ -655,14 +619,14 @@ export default function ControlPage() {
         </div>
 
         {/* Right: Big Clear Drawings + Fullscreen + Panel Toggles */}
-        <div className="flex items-center gap-1.5 sm:gap-2">
+        <div className="flex items-center gap-1 sm:gap-2 shrink-0">
           <button
             type="button"
             onClick={() => {
               socketRef.current?.emit('draw:clear');
               showToast('Desenhos limpos');
             }}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold uppercase tracking-wide shadow-lg shadow-rose-900/40 active:scale-95 transition cursor-pointer"
+            className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold uppercase tracking-wide shadow-lg shadow-rose-900/40 active:scale-95 transition cursor-pointer"
           >
             <Trash2 className="w-4 h-4" />
             <span className="hidden sm:inline">Limpar</span>
@@ -680,7 +644,7 @@ export default function ControlPage() {
           <button
             type="button"
             onClick={() => setLeftOpen((v) => !v)}
-            className="p-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 border border-slate-700 cursor-pointer"
+            className="p-1.5 sm:p-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 border border-slate-700 cursor-pointer"
             title="Alternar barra de desenho"
           >
             {leftOpen ? <PanelLeftClose className="w-4 h-4" /> : <PanelLeftOpen className="w-4 h-4" />}
@@ -688,7 +652,7 @@ export default function ControlPage() {
           <button
             type="button"
             onClick={() => setRightOpen((v) => !v)}
-            className="p-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 border border-slate-700 cursor-pointer"
+            className="p-1.5 sm:p-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 border border-slate-700 cursor-pointer"
             title="Alternar painel de exibição"
           >
             {rightOpen ? <PanelRightClose className="w-4 h-4" /> : <PanelRightOpen className="w-4 h-4" />}
@@ -696,16 +660,81 @@ export default function ControlPage() {
         </div>
       </header>
 
-      {/* Main Workspace */}
-      <div className="flex-1 flex min-h-0 relative overflow-hidden">
-        {/* Left Retractable Telestrator Dock */}
+      {/* Network Info Popover (outside scrollable header so it is never clipped) */}
+      {showNetworkPop && (
+        <div className="fixed top-12 sm:top-14 left-2 right-2 sm:left-3 sm:right-auto z-[90] broadcast-panel rounded-xl p-3.5 shadow-2xl sm:w-72 space-y-2.5 border border-slate-700">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold uppercase tracking-wider text-amber-400">
+              Conexão na Rede Local
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowNetworkPop(false)}
+              className="text-xs text-slate-400 hover:text-white px-1 cursor-pointer"
+            >
+              ✕
+            </button>
+          </div>
+          <div className="space-y-1">
+            <div className="text-[10px] uppercase text-slate-400 font-semibold">
+              Tablet (Control {networkInfo?.httpsEnabled ? 'HTTPS Seguro' : 'HTTP'})
+            </div>
+            <div className="flex items-center gap-1.5 bg-slate-950 rounded-lg px-2.5 py-1.5 border border-slate-800">
+              <code className="text-[11px] text-emerald-300 truncate flex-1">
+                {networkInfo?.controlUrl || window.location.href}
+              </code>
+              <button
+                type="button"
+                onClick={copyControlUrl}
+                className="p-1 text-slate-400 hover:text-white cursor-pointer"
+              >
+                {copiedUrl ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+              </button>
+            </div>
+          </div>
+          {networkInfo?.caCertUrl && (
+            <a
+              href={networkInfo.caCertUrl}
+              className="block w-full text-center px-2.5 py-1.5 rounded-lg bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/40 text-amber-300 text-[11px] font-bold transition"
+            >
+              Baixar Certificado CA (iPad / Android)
+            </a>
+          )}
+          <div className="space-y-1">
+            <div className="text-[10px] uppercase text-slate-400 font-semibold">vMix Browser Input</div>
+            <div className="flex items-center gap-1.5 bg-slate-950 rounded-lg px-2.5 py-1.5 border border-slate-800">
+              <code className="text-[11px] text-sky-300 truncate flex-1">
+                {networkInfo?.vmixUrl || `${window.location.origin}/vmix`}
+              </code>
+              <a
+                href="/vmix"
+                target="_blank"
+                rel="noreferrer"
+                className="text-[10px] font-bold text-amber-400 hover:underline shrink-0"
+              >
+                Abrir
+              </a>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Main Workspace (Vertical stack in portrait, classic 3-column in landscape) */}
+      <div className={`flex-1 flex min-h-0 relative overflow-hidden ${isPortrait ? 'flex-col-reverse' : 'flex-row'}`}>
+        {/* Retractable Telestrator Dock (horizontal scrollable strip on portrait, vertical sidebar on landscape) */}
         <aside
-          className={`shrink-0 flex flex-col gap-1 sm:gap-1.5 bg-[#090f1d] border-r border-slate-800/90 transition-all duration-200 overflow-y-auto no-scrollbar ${
-            leftOpen ? 'w-[58px] sm:w-[68px] lg:w-[78px] p-1 sm:p-1.5' : 'w-0 p-0 border-r-0 overflow-hidden'
+          className={`shrink-0 flex bg-[#090f1d] border-slate-800/90 transition-all duration-200 no-scrollbar ${
+            isPortrait
+              ? leftOpen
+                ? 'flex-row items-center gap-1.5 border-t px-2 py-1.5 overflow-x-auto w-full'
+                : 'h-0 p-0 border-t-0 overflow-hidden'
+              : leftOpen
+              ? 'flex-col gap-1 sm:gap-1.5 border-r w-[58px] sm:w-[68px] lg:w-[78px] p-1 sm:p-1.5 overflow-y-auto'
+              : 'w-0 p-0 border-r-0 overflow-hidden'
           }`}
         >
           {/* Drawing Tools */}
-          <div className="flex flex-col gap-1">
+          <div className={`flex shrink-0 ${isPortrait ? 'flex-row gap-1' : 'flex-col gap-1'}`}>
             {DRAWING_TOOLS.map((tool) => {
               const Icon = tool.icon;
               const active = activeTool === tool.id;
@@ -714,7 +743,9 @@ export default function ControlPage() {
                   key={tool.id}
                   type="button"
                   onClick={() => setActiveTool(tool.id)}
-                  className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-[9.5px] font-bold transition active:scale-95 cursor-pointer ${
+                  className={`flex flex-col items-center justify-center gap-0.5 rounded-xl font-bold transition active:scale-95 cursor-pointer shrink-0 ${
+                    isPortrait ? 'min-w-[50px] py-1.5 px-1.5 text-[9px]' : 'py-1.5 text-[9.5px]'
+                  } ${
                     active
                       ? 'bg-amber-400 text-slate-950 shadow-lg shadow-amber-500/20'
                       : 'bg-slate-900/90 text-slate-300 hover:bg-slate-800 border border-slate-800'
@@ -732,7 +763,9 @@ export default function ControlPage() {
             <button
               type="button"
               onClick={() => setCurveFlip((f) => !f)}
-              className="flex flex-col items-center justify-center gap-0.5 py-1 rounded-xl bg-sky-500/20 border border-sky-400/40 text-sky-300 text-[9px] font-bold cursor-pointer active:scale-95"
+              className={`flex flex-col items-center justify-center gap-0.5 rounded-xl bg-sky-500/20 border border-sky-400/40 text-sky-300 text-[9px] font-bold cursor-pointer active:scale-95 shrink-0 ${
+                isPortrait ? 'px-2 py-1.5' : 'py-1'
+              }`}
               title="Inverter curvatura da seta"
             >
               <FlipHorizontal2 className="w-4 h-4" />
@@ -741,7 +774,13 @@ export default function ControlPage() {
           )}
 
           {/* Color Palette */}
-          <div className="border-t border-slate-800 pt-1.5 flex flex-col items-center gap-1.5">
+          <div
+            className={`flex items-center shrink-0 ${
+              isPortrait
+                ? 'flex-row gap-1.5 border-l border-slate-800 pl-2'
+                : 'flex-col gap-1.5 border-t border-slate-800 pt-1.5'
+            }`}
+          >
             {STROKE_COLORS.map((c) => {
               const active = strokeColor === c.hex;
               return (
@@ -753,7 +792,7 @@ export default function ControlPage() {
                     if (activeTool === 'select' || activeTool === 'eraser') setActiveTool('pen');
                   }}
                   title={c.label}
-                  className={`w-7 h-7 rounded-full border-2 transition cursor-pointer active:scale-90 ${
+                  className={`w-7 h-7 rounded-full border-2 transition cursor-pointer active:scale-90 shrink-0 ${
                     active ? 'scale-110 border-white ring-2 ring-amber-400/60 shadow-lg' : 'border-slate-700'
                   }`}
                   style={{ background: c.hex }}
@@ -763,7 +802,13 @@ export default function ControlPage() {
           </div>
 
           {/* Stroke Weight */}
-          <div className="border-t border-slate-800 pt-1.5 flex flex-col items-center gap-1">
+          <div
+            className={`flex items-center shrink-0 ${
+              isPortrait
+                ? 'flex-row gap-1 border-l border-slate-800 pl-2'
+                : 'flex-col gap-1 border-t border-slate-800 pt-1.5'
+            }`}
+          >
             {[
               { w: 4, label: 'Fino' },
               { w: 6, label: 'Méd' },
@@ -773,7 +818,9 @@ export default function ControlPage() {
                 key={sz.w}
                 type="button"
                 onClick={() => setStrokeWidth(sz.w)}
-                className={`w-full py-1 rounded-lg flex items-center justify-center gap-1 text-[9px] font-bold cursor-pointer ${
+                className={`flex items-center justify-center rounded-lg text-[9px] font-bold cursor-pointer shrink-0 ${
+                  isPortrait ? 'w-8 h-8' : 'w-full py-1'
+                } ${
                   strokeWidth === sz.w
                     ? 'bg-slate-700 text-white ring-1 ring-amber-400'
                     : 'bg-slate-900 text-slate-400 hover:bg-slate-800'
@@ -861,10 +908,24 @@ export default function ControlPage() {
           </div>
         </main>
 
-        {/* Right Retractable Broadcast Options Dock (hidden by default) */}
+        {/* Backdrop when right options drawer floats open in portrait mode */}
+        {isPortrait && rightOpen && (
+          <div
+            className="fixed inset-0 bg-black/50 z-40"
+            onClick={() => setRightOpen(false)}
+          />
+        )}
+
+        {/* Right Retractable Broadcast Options Dock (hidden by default; floats cleanly over pitch in portrait!) */}
         <aside
-          className={`shrink-0 flex flex-col gap-2 sm:gap-2.5 bg-[#090f1d] border-l border-slate-800/90 transition-all duration-200 overflow-y-auto no-scrollbar ${
-            rightOpen ? 'w-[152px] sm:w-[168px] lg:w-[186px] p-2' : 'w-0 p-0 border-l-0 overflow-hidden'
+          className={`flex flex-col gap-2 sm:gap-2.5 bg-[#090f1d] border-l border-slate-800/90 transition-all duration-200 overflow-y-auto no-scrollbar ${
+            isPortrait
+              ? rightOpen
+                ? 'fixed top-11 sm:top-12 right-0 bottom-0 w-[210px] p-3 z-50 shadow-2xl'
+                : 'hidden'
+              : rightOpen
+              ? 'shrink-0 w-[152px] sm:w-[168px] lg:w-[186px] p-2'
+              : 'shrink-0 w-0 p-0 border-l-0 overflow-hidden'
           }`}
         >
           {/* Team Focus Mode */}
