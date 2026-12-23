@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { getSocket } from '../lib/socket.js';
-import TacticalStage from '../components/TacticalStage.jsx';
+import VmixStadium3D from '../components/VmixStadium3D.jsx';
 
 export default function VmixPage() {
   const [gameState, setGameState] = useState(null);
@@ -8,6 +8,9 @@ export default function VmixPage() {
   const [drawingsFading, setDrawingsFading] = useState(false);
   const [tweenSignal, setTweenSignal] = useState(null);
   const [substituteHighlightId, setSubstituteHighlightId] = useState(null);
+  const [remoteCameraSeq, setRemoteCameraSeq] = useState(0);
+  const [showCamHud, setShowCamHud] = useState(false);
+  const socketRef = useRef(null);
   const fadeTimerRef = useRef(null);
 
   // /vmix is always rendered in Broadcast 3D mode
@@ -30,6 +33,7 @@ export default function VmixPage() {
 
   useEffect(() => {
     const socket = getSocket();
+    socketRef.current = socket;
 
     const onSync = (state) => setGameState(state);
 
@@ -87,6 +91,16 @@ export default function VmixPage() {
 
     const onVisibilityUpdated = (visibility) => setGameState((prev) => (prev ? { ...prev, visibility } : prev));
 
+    const onCameraUpdated = ({ preset, pose }) => {
+      setGameState((prev) => (prev ? { ...prev, cameraPreset: preset, cameraPose: pose ?? null } : prev));
+      setRemoteCameraSeq((s) => s + 1);
+    };
+
+    const onCameraPoseUpdated = ({ pose }) => {
+      setGameState((prev) => (prev ? { ...prev, cameraPose: pose } : prev));
+      setRemoteCameraSeq((s) => s + 1);
+    };
+
     const onDrawLive = (stroke) => setLiveStroke(stroke);
     const onDrawAdded = (stroke) => {
       setLiveStroke(null);
@@ -124,6 +138,8 @@ export default function VmixPage() {
     socket.on('field:inverted', onFieldInverted);
     socket.on('team:updated', onTeamUpdated);
     socket.on('visibility:updated', onVisibilityUpdated);
+    socket.on('camera:updated', onCameraUpdated);
+    socket.on('camera:poseUpdated', onCameraPoseUpdated);
     socket.on('draw:live', onDrawLive);
     socket.on('draw:added', onDrawAdded);
     socket.on('draw:sync', onDrawSync);
@@ -143,6 +159,8 @@ export default function VmixPage() {
       socket.off('field:inverted', onFieldInverted);
       socket.off('team:updated', onTeamUpdated);
       socket.off('visibility:updated', onVisibilityUpdated);
+      socket.off('camera:updated', onCameraUpdated);
+      socket.off('camera:poseUpdated', onCameraPoseUpdated);
       socket.off('draw:live', onDrawLive);
       socket.off('draw:added', onDrawAdded);
       socket.off('draw:sync', onDrawSync);
@@ -153,24 +171,88 @@ export default function VmixPage() {
     };
   }, [triggerHighlight]);
 
+  // Keyboard shortcuts directly on /vmix (clean feed stays 100% hidden until toggled with C or H!)
+  const selectPreset = useCallback((preset) => {
+    setGameState((prev) => (prev ? { ...prev, cameraPreset: preset, cameraPose: null } : prev));
+    setRemoteCameraSeq((s) => s + 1);
+    socketRef.current?.emit('camera:update', { preset });
+  }, []);
+
+  const handleCameraPoseChange = useCallback((pose) => {
+    setGameState((prev) => (prev ? { ...prev, cameraPose: pose } : prev));
+    socketRef.current?.emit('camera:pose', pose);
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+      const key = e.key.toLowerCase();
+      if (key === '1' || key === 'r') selectPreset('broadcast');
+      else if (key === '2') selectPreset('tactical');
+      else if (key === '3') selectPreset('corner');
+      else if (key === '4') selectPreset('behindA');
+      else if (key === '5') selectPreset('behindB');
+      else if (key === 'c' || key === 'h') setShowCamHud((v) => !v);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectPreset]);
+
   void isAlpha;
+
+  const camButtons = [
+    { id: 'broadcast', key: '1', label: 'Câmera TV' },
+    { id: 'tactical', key: '2', label: 'Tática Alta' },
+    { id: 'corner', key: '3', label: 'Diagonal 3/4' },
+    { id: 'behindA', key: '4', label: `Atrás ${gameState?.teams?.A?.abbr || 'A'}` },
+    { id: 'behindB', key: '5', label: `Atrás ${gameState?.teams?.B?.abbr || 'B'}` },
+  ];
 
   return (
     <div
-      className="fixed inset-0 w-screen h-screen overflow-hidden flex items-center justify-center bg-[radial-gradient(ellipse_at_center,#12243f_0%,#060a12_78%)]"
-      style={{ cursor: 'none' }}
+      className="fixed inset-0 w-screen h-screen overflow-hidden bg-[#060e1e]"
+      style={{ cursor: showCamHud ? 'grab' : 'none' }}
     >
-      <div className="w-full h-full flex items-center justify-center">
-        <TacticalStage
-          gameState={gameState}
-          interactive={false}
-          liveStroke={liveStroke}
-          drawingsFading={drawingsFading}
-          tweenSignal={tweenSignal}
-          substituteHighlightId={substituteHighlightId}
-          showGhostTrails={false}
-        />
-      </div>
+      <VmixStadium3D
+        gameState={gameState}
+        liveStroke={liveStroke}
+        drawingsFading={drawingsFading}
+        tweenSignal={tweenSignal}
+        substituteHighlightId={substituteHighlightId}
+        enableOrbitControls={true}
+        onCameraPoseChange={handleCameraPoseChange}
+        remoteCameraSeq={remoteCameraSeq}
+      />
+
+      {/* Discreet camera HUD — hidden by default on air (press C or H to toggle!) */}
+      {showCamHud && (
+        <div
+          className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 flex flex-wrap items-center gap-1.5 px-3 py-2 rounded-2xl bg-slate-950/85 border border-sky-400/40 backdrop-blur-md shadow-2xl"
+          style={{ cursor: 'default' }}
+        >
+          {camButtons.map((cam) => {
+            const active = !gameState?.cameraPose && (gameState?.cameraPreset || 'broadcast') === cam.id;
+            return (
+              <button
+                key={cam.id}
+                type="button"
+                onClick={() => selectPreset(cam.id)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                  active
+                    ? 'bg-sky-500 border-sky-300 text-slate-950 shadow'
+                    : 'bg-slate-900 border-slate-700 text-slate-200 hover:bg-slate-800'
+                }`}
+              >
+                <span className="opacity-60 mr-1">{cam.key}</span>
+                {cam.label}
+              </button>
+            );
+          })}
+          <span className="text-[10px] font-semibold text-slate-400 px-2 border-l border-slate-700">
+            Arraste p/ girar • Scroll zoom • <kbd className="text-sky-300">C</kbd> ocultar
+          </span>
+        </div>
+      )}
     </div>
   );
 }
