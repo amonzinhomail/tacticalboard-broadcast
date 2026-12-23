@@ -1057,6 +1057,9 @@ export default function ControlPage() {
           socketRef.current?.emit('player:substitute', { teamId, outPlayerId, inPlayerId });
           showToast('Substituição realizada');
         }}
+        onBulkImportPlayers={(teamId, payload) => {
+          socketRef.current?.emit('team:bulkImportPlayers', { teamId, ...payload });
+        }}
         onLoadClubToPitch={(clubId, teamId) => {
           socketRef.current?.emit('club:loadToPitch', { clubId, teamId });
         }}

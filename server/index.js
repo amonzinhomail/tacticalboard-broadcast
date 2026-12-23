@@ -26,6 +26,7 @@ import {
   createSavedPlay,
   deleteSavedPlay,
 } from './db.js';
+import { parseAndEnrichLineup } from './playerLookup.js';
 import {
   loadState,
   getState,
@@ -287,6 +288,20 @@ app.delete('/api/plays/:id', (req, res) => {
   getState().savedPlays = list;
   io.emit('plays:updated', list);
   res.json(list);
+});
+
+// Auto-parse pasted lineup text & look up real player positions online
+app.post('/api/players/import-parse', async (req, res) => {
+  try {
+    const { text, teamName } = req.body || {};
+    if (!text || typeof text !== 'string') {
+      return res.status(400).json({ error: 'Cole a lista de jogadores (número e nome).' });
+    }
+    const players = await parseAndEnrichLineup(text, teamName || '');
+    res.json({ players });
+  } catch (err) {
+    res.status(500).json({ error: err.message || 'Erro ao buscar posições' });
+  }
 });
 
 app.post('/api/clubs', (req, res) => {
@@ -860,6 +875,86 @@ io.on('connection', (socket) => {
     if (!target || target.onPitch) return;
 
     team.players = team.players.filter((p) => p.id !== playerId);
+    io.emit('team:updated', { teamId, team });
+    persistNow();
+  });
+
+  // Bulk import starters or reserves onto live pitch team (keeps formation positions!)
+  socket.on('team:bulkImportPlayers', ({ teamId, target = 'starters', mode = 'replace', players = [] }) => {
+    const state = getState();
+    const team = state.teams[teamId];
+    if (!team || !Array.isArray(players) || players.length === 0) return;
+
+    const now = Date.now();
+    if (target === 'starters') {
+      const existingStarters = team.players.filter((p) => p.onPitch);
+      const existingSubs = team.players.filter((p) => !p.onPitch);
+
+      if (mode === 'replace') {
+        // Reuse existing exact formation coordinates so team keeps its shape!
+        const newStarters = players.slice(0, 11).map((p, idx) => {
+          const slot = existingStarters[idx] || { x: 0.5, y: 0.5, bench: false };
+          return {
+            id: `${teamId.toLowerCase()}-imp-${now}-${idx}`,
+            number: Number(p.number) || idx + 1,
+            name: String(p.name || 'Jogador').slice(0, 36),
+            role: String(p.role || 'MEI').toUpperCase().slice(0, 4),
+            x: slot.x ?? 0.5,
+            y: slot.y ?? 0.5,
+            onPitch: true,
+            bench: Boolean(slot.bench),
+          };
+        });
+        // Any remaining pasted players past 11 go smoothly into reserves!
+        const overflow = players.slice(11).map((p, idx) => ({
+          id: `${teamId.toLowerCase()}-imp-ov-${now}-${idx}`,
+          number: Number(p.number) || 12 + idx,
+          name: String(p.name || 'Reserva').slice(0, 36),
+          role: String(p.role || 'MEI').toUpperCase().slice(0, 4),
+          onPitch: false,
+          bench: false,
+        }));
+        team.players = overflow.length > 0
+          ? [...newStarters, ...overflow]
+          : [...newStarters, ...existingSubs];
+      } else {
+        // Append into open starter slots first, rest to reserves
+        const slotsLeft = Math.max(0, 11 - existingStarters.length);
+        const toAddStarters = players.slice(0, slotsLeft).map((p, idx) => ({
+          id: `${teamId.toLowerCase()}-imp-${now}-${idx}`,
+          number: Number(p.number) || idx + 1,
+          name: String(p.name || 'Jogador').slice(0, 36),
+          role: String(p.role || 'MEI').toUpperCase().slice(0, 4),
+          x: teamId === 'A' ? 0.3 : 0.7,
+          y: 0.25 + idx * 0.08,
+          onPitch: true,
+          bench: false,
+        }));
+        const toAddSubs = players.slice(slotsLeft).map((p, idx) => ({
+          id: `${teamId.toLowerCase()}-imp-s-${now}-${idx}`,
+          number: Number(p.number) || 12 + idx,
+          name: String(p.name || 'Reserva').slice(0, 36),
+          role: String(p.role || 'MEI').toUpperCase().slice(0, 4),
+          onPitch: false,
+          bench: false,
+        }));
+        team.players = [...existingStarters, ...toAddStarters, ...existingSubs, ...toAddSubs];
+      }
+    } else {
+      // Target = reserves
+      const existingStarters = team.players.filter((p) => p.onPitch);
+      const existingSubs = mode === 'replace' ? [] : team.players.filter((p) => !p.onPitch);
+      const newSubs = players.map((p, idx) => ({
+        id: `${teamId.toLowerCase()}-imp-r-${now}-${idx}`,
+        number: Number(p.number) || 12 + idx,
+        name: String(p.name || 'Reserva').slice(0, 36),
+        role: String(p.role || 'MEI').toUpperCase().slice(0, 4),
+        onPitch: false,
+        bench: false,
+      }));
+      team.players = [...existingStarters, ...existingSubs, ...newSubs];
+    }
+
     io.emit('team:updated', { teamId, team });
     persistNow();
   });

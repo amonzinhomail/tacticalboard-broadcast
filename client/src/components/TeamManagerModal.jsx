@@ -15,9 +15,11 @@ import {
   ArrowLeft,
   Star,
   UserPlus,
+  Sparkles,
 } from 'lucide-react';
 import { FORMATION_PRESETS } from '../lib/formations.js';
 import { SPRITE_OPTIONS, resolveSpriteKeyFromTeam } from '../lib/sprites.js';
+import BulkLineupImporter from './BulkLineupImporter.jsx';
 
 function resizeImageToBase64(file, maxSize = 256) {
   return new Promise((resolve, reject) => {
@@ -73,6 +75,36 @@ function ClubAvatar({ club, size = 'md' }) {
           {club.abbr || 'TIM'}
         </span>
       )}
+      {/* Smart Paste Lineup Importer (with automatic web position lookup) */}
+      <BulkLineupImporter
+        isOpen={Boolean(importerCtx)}
+        onClose={() => setImporterCtx(null)}
+        teamName={importerCtx?.scope === 'db' ? dbEditingClub?.name : team?.name}
+        defaultTarget={importerCtx?.defaultTarget || 'starters'}
+        onApply={({ target, mode, players: imported }) => {
+          if (importerCtx?.scope === 'db' && dbEditingClub) {
+            const isStarterTarget = target === 'starters';
+            setDbEditingClub((prev) => {
+              const keep =
+                mode === 'replace'
+                  ? prev.players.filter((p) => Boolean(p.isStarter) !== isStarterTarget)
+                  : [...prev.players];
+              const mapped = imported.map((p, idx) => ({
+                id: `tmp-imp-${Date.now()}-${idx}`,
+                number: p.number,
+                name: p.name,
+                role: p.role,
+                isStarter: isStarterTarget ? idx < 11 || mode === 'append' : false,
+              }));
+              return { ...prev, players: [...keep, ...mapped] };
+            });
+            onNotify?.(`${imported.length} jogadores inseridos! Clique em "Salvar no Banco".`);
+          } else {
+            onBulkImportPlayers?.(activeTeamId, { target, mode, players: imported });
+            onNotify?.(`${imported.length} ${target === 'starters' ? 'titulares' : 'reservas'} inseridos!`);
+          }
+        }}
+      />
     </div>
   );
 }
@@ -89,6 +121,7 @@ export default function TeamManagerModal({
   onAddPlayer,
   onRemovePlayer,
   onSubstitute,
+  onBulkImportPlayers,
   onLoadClubToPitch,
   onSaveTeamToDb,
   onRefreshClubs,
@@ -108,6 +141,7 @@ export default function TeamManagerModal({
   const [isCreatingNewClub, setIsCreatingNewClub] = useState(false);
   const [dbNewPlayer, setDbNewPlayer] = useState({ number: '', name: '', role: 'MEI', isStarter: false });
   const [dbSaving, setDbSaving] = useState(false);
+  const [importerCtx, setImporterCtx] = useState(null); // { scope: 'pitch'|'db', defaultTarget: 'starters'|'reserves' }
 
   const pitchFileInputRef = useRef(null);
   const dbFileInputRef = useRef(null);
@@ -607,14 +641,24 @@ export default function TeamManagerModal({
 
             {/* Starters List (11) */}
             <div className="lg:col-span-4 flex flex-col rounded-xl bg-slate-900/70 border border-slate-800 overflow-hidden">
-              <div className="px-3.5 py-2.5 border-b border-slate-800 flex items-center justify-between bg-slate-900">
+              <div className="px-3.5 py-2 border-b border-slate-800 flex items-center justify-between gap-1 bg-slate-900">
                 <span className="text-xs font-bold uppercase tracking-wider text-emerald-400">
-                  Titulares em Campo ({starters.length})
+                  Titulares ({starters.length})
                 </span>
-                {selectedSubId && (
+                {selectedSubId ? (
                   <span className="text-[11px] font-semibold text-amber-300 animate-pulse">
                     Toque para substituir
                   </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setImporterCtx({ scope: 'pitch', defaultTarget: 'starters' })}
+                    className="flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/40 text-amber-300 text-[10px] font-bold cursor-pointer active:scale-95 transition"
+                    title="Colar lista de titulares e buscar posições na internet"
+                  >
+                    <Sparkles className="w-3 h-3" />
+                    Colar Lista
+                  </button>
                 )}
               </div>
               <div className="flex-1 overflow-y-auto divide-y divide-slate-800/70 max-h-[58vh]">
@@ -711,10 +755,19 @@ export default function TeamManagerModal({
 
             {/* Reserves List */}
             <div className="lg:col-span-4 flex flex-col rounded-xl bg-slate-900/70 border border-slate-800 overflow-hidden">
-              <div className="px-3.5 py-2.5 border-b border-slate-800 flex items-center justify-between bg-slate-900">
+              <div className="px-3.5 py-2 border-b border-slate-800 flex items-center justify-between bg-slate-900">
                 <span className="text-xs font-bold uppercase tracking-wider text-sky-400">
-                  Banco de Reservas ({subs.length})
+                  Reservas ({subs.length})
                 </span>
+                <button
+                  type="button"
+                  onClick={() => setImporterCtx({ scope: 'pitch', defaultTarget: 'reserves' })}
+                  className="flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/40 text-amber-300 text-[10px] font-bold cursor-pointer active:scale-95 transition"
+                  title="Colar lista de reservas e buscar posições na internet"
+                >
+                  <Sparkles className="w-3 h-3" />
+                  Colar Lista
+                </button>
               </div>
               <div className="flex-1 overflow-y-auto divide-y divide-slate-800/70 max-h-[45vh]">
                 {subs.map((p) => {
@@ -1176,17 +1229,32 @@ export default function TeamManagerModal({
 
               {/* Club Full Squad Editor */}
               <div className="lg:col-span-8 flex flex-col rounded-xl bg-slate-900/75 border border-slate-800 overflow-hidden">
-                <div className="px-4 py-2.5 border-b border-slate-800 flex items-center justify-between bg-slate-900">
+                <div className="px-4 py-2.5 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-slate-900">
                   <span className="text-xs font-bold uppercase tracking-wider text-white">
-                    Elenco Completo ({dbEditingClub.players.length} jogadores —{' '}
+                    Elenco ({dbEditingClub.players.length} jog. —{' '}
                     <span className="text-emerald-400">
-                      {dbEditingClub.players.filter((p) => p.isStarter).length} titulares
+                      {dbEditingClub.players.filter((p) => p.isStarter).length} tit.
                     </span>
                     )
                   </span>
-                  <span className="text-[11px] text-slate-400">
-                    Clique na estrela para definir Titular/Reserva
-                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setImporterCtx({ scope: 'db', defaultTarget: 'starters' })}
+                      className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/40 text-amber-300 text-[10px] font-bold cursor-pointer"
+                    >
+                      <Sparkles className="w-3 h-3" />
+                      Colar Titulares
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setImporterCtx({ scope: 'db', defaultTarget: 'reserves' })}
+                      className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/40 text-sky-300 text-[10px] font-bold cursor-pointer"
+                    >
+                      <Sparkles className="w-3 h-3" />
+                      Colar Reservas
+                    </button>
+                  </div>
                 </div>
 
                 {/* Add player row */}
@@ -1296,6 +1364,36 @@ export default function TeamManagerModal({
           </div>
         )}
       </div>
+      {/* Smart Paste Lineup Importer (with automatic web position lookup) */}
+      <BulkLineupImporter
+        isOpen={Boolean(importerCtx)}
+        onClose={() => setImporterCtx(null)}
+        teamName={importerCtx?.scope === 'db' ? dbEditingClub?.name : team?.name}
+        defaultTarget={importerCtx?.defaultTarget || 'starters'}
+        onApply={({ target, mode, players: imported }) => {
+          if (importerCtx?.scope === 'db' && dbEditingClub) {
+            const isStarterTarget = target === 'starters';
+            setDbEditingClub((prev) => {
+              const keep =
+                mode === 'replace'
+                  ? prev.players.filter((p) => Boolean(p.isStarter) !== isStarterTarget)
+                  : [...prev.players];
+              const mapped = imported.map((p, idx) => ({
+                id: `tmp-imp-${Date.now()}-${idx}`,
+                number: p.number,
+                name: p.name,
+                role: p.role,
+                isStarter: isStarterTarget ? idx < 11 || mode === 'append' : false,
+              }));
+              return { ...prev, players: [...keep, ...mapped] };
+            });
+            onNotify?.(`${imported.length} jogadores inseridos! Clique em "Salvar no Banco".`);
+          } else {
+            onBulkImportPlayers?.(activeTeamId, { target, mode, players: imported });
+            onNotify?.(`${imported.length} ${target === 'starters' ? 'titulares' : 'reservas'} inseridos!`);
+          }
+        }}
+      />
     </div>
   );
 }
