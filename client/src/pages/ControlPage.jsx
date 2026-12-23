@@ -617,6 +617,22 @@ export default function ControlPage() {
             <span className="hidden lg:inline">Inverter</span>
           </button>
 
+          <button
+            type="button"
+            onClick={() => {
+              if (window.confirm('Resetar o campo (posições, bola, objetos e desenhos) para o padrão inicial?')) {
+                socketRef.current?.emit('state:reset');
+                setSelectedObjectId(null);
+                showToast('Campo resetado');
+              }
+            }}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/30 border border-amber-400/50 text-amber-300 text-xs font-bold transition active:scale-95 cursor-pointer"
+            title="Resetar Campo"
+          >
+            <RotateCcw className="w-4 h-4" />
+            <span className="hidden sm:inline">Resetar</span>
+          </button>
+
           {/* Undo / Redo */}
           <div className="flex items-center bg-slate-900 border border-slate-800 rounded-xl overflow-hidden ml-1">
             <button
