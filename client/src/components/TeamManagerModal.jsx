@@ -75,36 +75,6 @@ function ClubAvatar({ club, size = 'md' }) {
           {club.abbr || 'TIM'}
         </span>
       )}
-      {/* Smart Paste Lineup Importer (with automatic web position lookup) */}
-      <BulkLineupImporter
-        isOpen={Boolean(importerCtx)}
-        onClose={() => setImporterCtx(null)}
-        teamName={importerCtx?.scope === 'db' ? dbEditingClub?.name : team?.name}
-        defaultTarget={importerCtx?.defaultTarget || 'starters'}
-        onApply={({ target, mode, players: imported }) => {
-          if (importerCtx?.scope === 'db' && dbEditingClub) {
-            const isStarterTarget = target === 'starters';
-            setDbEditingClub((prev) => {
-              const keep =
-                mode === 'replace'
-                  ? prev.players.filter((p) => Boolean(p.isStarter) !== isStarterTarget)
-                  : [...prev.players];
-              const mapped = imported.map((p, idx) => ({
-                id: `tmp-imp-${Date.now()}-${idx}`,
-                number: p.number,
-                name: p.name,
-                role: p.role,
-                isStarter: isStarterTarget ? idx < 11 || mode === 'append' : false,
-              }));
-              return { ...prev, players: [...keep, ...mapped] };
-            });
-            onNotify?.(`${imported.length} jogadores inseridos! Clique em "Salvar no Banco".`);
-          } else {
-            onBulkImportPlayers?.(activeTeamId, { target, mode, players: imported });
-            onNotify?.(`${imported.length} ${target === 'starters' ? 'titulares' : 'reservas'} inseridos!`);
-          }
-        }}
-      />
     </div>
   );
 }
