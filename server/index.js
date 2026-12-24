@@ -1124,6 +1124,14 @@ io.on('connection', (socket) => {
     persistNow();
   });
 
+  socket.on('vmixMode:update', ({ mode }) => {
+    if (!['stadium3d', 'parallax2d'].includes(mode)) return;
+    const state = getState();
+    state.vmixMode = mode;
+    io.emit('vmixMode:updated', { mode });
+    persistNow();
+  });
+
   socket.on('camera:update', ({ preset }) => {
     if (!['broadcast', 'tactical', 'behindA', 'behindB', 'corner'].includes(preset)) return;
     const state = getState();

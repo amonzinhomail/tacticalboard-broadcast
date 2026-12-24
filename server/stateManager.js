@@ -221,6 +221,7 @@ function createDefaultState() {
       tokenStyle: 'sprite',
     },
     backgroundMode: '3d',
+    vmixMode: 'stadium3d', // 'stadium3d' | 'parallax2d'
     cameraPreset: 'broadcast',
     cameraPose: null,
     arenaMedia: mergeArenaMedia(DEFAULT_ARENA_MEDIA),
@@ -251,6 +252,7 @@ export function loadState() {
       ...createDefaultState(),
       ...stored,
       backgroundMode: '3d',
+      vmixMode: stored.vmixMode === 'parallax2d' ? 'parallax2d' : 'stadium3d',
       cameraPreset: ['broadcast', 'tactical', 'behindA', 'behindB', 'corner'].includes(stored.cameraPreset)
         ? stored.cameraPreset
         : 'broadcast',

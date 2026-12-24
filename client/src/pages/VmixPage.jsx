@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { getSocket } from '../lib/socket.js';
 import VmixStadium3D from '../components/VmixStadium3D.jsx';
+import TacticalStage from '../components/TacticalStage.jsx';
 
 export default function VmixPage() {
   const [gameState, setGameState] = useState(null);
@@ -105,6 +106,10 @@ export default function VmixPage() {
       setGameState((prev) => (prev ? { ...prev, arenaMedia } : prev));
     };
 
+    const onVmixModeUpdated = ({ mode }) => {
+      setGameState((prev) => (prev ? { ...prev, vmixMode: mode } : prev));
+    };
+
     const onDrawLive = (stroke) => setLiveStroke(stroke);
     const onDrawAdded = (stroke) => {
       setLiveStroke(null);
@@ -145,6 +150,7 @@ export default function VmixPage() {
     socket.on('camera:updated', onCameraUpdated);
     socket.on('camera:poseUpdated', onCameraPoseUpdated);
     socket.on('arenaMedia:updated', onArenaMediaUpdated);
+    socket.on('vmixMode:updated', onVmixModeUpdated);
     socket.on('draw:live', onDrawLive);
     socket.on('draw:added', onDrawAdded);
     socket.on('draw:sync', onDrawSync);
@@ -167,6 +173,7 @@ export default function VmixPage() {
       socket.off('camera:updated', onCameraUpdated);
       socket.off('camera:poseUpdated', onCameraPoseUpdated);
       socket.off('arenaMedia:updated', onArenaMediaUpdated);
+      socket.off('vmixMode:updated', onVmixModeUpdated);
       socket.off('draw:live', onDrawLive);
       socket.off('draw:added', onDrawAdded);
       socket.off('draw:sync', onDrawSync);
@@ -189,6 +196,15 @@ export default function VmixPage() {
     socketRef.current?.emit('camera:pose', pose);
   }, []);
 
+  const toggleVmixMode = useCallback(() => {
+    setGameState((prev) => {
+      if (!prev) return prev;
+      const next = prev.vmixMode === 'parallax2d' ? 'stadium3d' : 'parallax2d';
+      socketRef.current?.emit('vmixMode:update', { mode: next });
+      return { ...prev, vmixMode: next };
+    });
+  }, []);
+
   useEffect(() => {
     const onKeyDown = (e) => {
       if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
@@ -198,13 +214,16 @@ export default function VmixPage() {
       else if (key === '3') selectPreset('corner');
       else if (key === '4') selectPreset('behindA');
       else if (key === '5') selectPreset('behindB');
+      else if (key === 'm') toggleVmixMode();
       else if (key === 'c' || key === 'h') setShowCamHud((v) => !v);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [selectPreset]);
+  }, [selectPreset, toggleVmixMode]);
 
   void isAlpha;
+
+  const isParallax = gameState?.vmixMode === 'parallax2d';
 
   const camButtons = [
     { id: 'broadcast', key: '1', label: 'Câmera TV' },
@@ -216,46 +235,85 @@ export default function VmixPage() {
 
   return (
     <div
-      className="fixed inset-0 w-screen h-screen overflow-hidden bg-[#060e1e]"
+      className={`fixed inset-0 w-screen h-screen overflow-hidden ${
+        isParallax
+          ? 'flex items-center justify-center bg-[radial-gradient(ellipse_at_center,#12243f_0%,#060a12_78%)]'
+          : 'bg-[#060e1e]'
+      }`}
       style={{ cursor: showCamHud ? 'grab' : 'none' }}
     >
-      <VmixStadium3D
-        gameState={gameState}
-        liveStroke={liveStroke}
-        drawingsFading={drawingsFading}
-        tweenSignal={tweenSignal}
-        substituteHighlightId={substituteHighlightId}
-        enableOrbitControls={true}
-        onCameraPoseChange={handleCameraPoseChange}
-        remoteCameraSeq={remoteCameraSeq}
-      />
+      {isParallax ? (
+        <div className="w-full h-full flex items-center justify-center">
+          <TacticalStage
+            gameState={gameState}
+            interactive={false}
+            liveStroke={liveStroke}
+            drawingsFading={drawingsFading}
+            tweenSignal={tweenSignal}
+            substituteHighlightId={substituteHighlightId}
+            showGhostTrails={false}
+          />
+        </div>
+      ) : (
+        <VmixStadium3D
+          gameState={gameState}
+          liveStroke={liveStroke}
+          drawingsFading={drawingsFading}
+          tweenSignal={tweenSignal}
+          substituteHighlightId={substituteHighlightId}
+          enableOrbitControls={true}
+          onCameraPoseChange={handleCameraPoseChange}
+          remoteCameraSeq={remoteCameraSeq}
+        />
+      )}
 
       {/* Discreet camera HUD — hidden by default on air (press C or H to toggle!) */}
       {showCamHud && (
         <div
-          className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 flex flex-wrap items-center gap-1.5 px-3 py-2 rounded-2xl bg-slate-950/85 border border-sky-400/40 backdrop-blur-md shadow-2xl"
+          className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 flex flex-wrap items-center justify-center gap-1.5 px-3 py-2 rounded-2xl bg-slate-950/85 border border-sky-400/40 backdrop-blur-md shadow-2xl"
           style={{ cursor: 'default' }}
         >
-          {camButtons.map((cam) => {
-            const active = !gameState?.cameraPose && (gameState?.cameraPreset || 'broadcast') === cam.id;
-            return (
-              <button
-                key={cam.id}
-                type="button"
-                onClick={() => selectPreset(cam.id)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
-                  active
-                    ? 'bg-sky-500 border-sky-300 text-slate-950 shadow'
-                    : 'bg-slate-900 border-slate-700 text-slate-200 hover:bg-slate-800'
-                }`}
-              >
-                <span className="opacity-60 mr-1">{cam.key}</span>
-                {cam.label}
-              </button>
-            );
-          })}
+          <button
+            type="button"
+            onClick={toggleVmixMode}
+            className={`px-3 py-1.5 rounded-xl text-xs font-extrabold border transition cursor-pointer ${
+              isParallax
+                ? 'bg-amber-400 border-amber-300 text-slate-950 shadow'
+                : 'bg-emerald-600 border-emerald-400 text-white shadow'
+            }`}
+            title="Alternar entre Estádio 3D e 2D Parallax (Tecla M)"
+          >
+            <span className="opacity-70 mr-1">M</span>
+            {isParallax ? '2D Parallax' : 'Estádio 3D'}
+          </button>
+
+          {!isParallax && (
+            <>
+              <span className="h-5 w-px bg-slate-700 mx-0.5" />
+              {camButtons.map((cam) => {
+                const active = !gameState?.cameraPose && (gameState?.cameraPreset || 'broadcast') === cam.id;
+                return (
+                  <button
+                    key={cam.id}
+                    type="button"
+                    onClick={() => selectPreset(cam.id)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                      active
+                        ? 'bg-sky-500 border-sky-300 text-slate-950 shadow'
+                        : 'bg-slate-900 border-slate-700 text-slate-200 hover:bg-slate-800'
+                    }`}
+                  >
+                    <span className="opacity-60 mr-1">{cam.key}</span>
+                    {cam.label}
+                  </button>
+                );
+              })}
+            </>
+          )}
           <span className="text-[10px] font-semibold text-slate-400 px-2 border-l border-slate-700">
-            WASD voar • Q/E altura • Shift rápido • Arraste p/ girar • Scroll zoom • <kbd className="text-sky-300">C</kbd> ocultar
+            {isParallax
+              ? 'M trocar p/ Estádio 3D • C ocultar'
+              : 'WASD voar • Q/E altura • Shift rápido • Arraste p/ girar • Scroll zoom • C ocultar'}
           </span>
         </div>
       )}
