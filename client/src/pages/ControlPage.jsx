@@ -39,7 +39,7 @@ import {
   Settings2,
 } from 'lucide-react';
 import { getSocket } from '../lib/socket.js';
-import { computeFormationPositions } from '../lib/formations.js';
+import { computeFormationPositions, mirrorStagePositions } from '../lib/formations.js';
 import TacticalStage from '../components/TacticalStage.jsx';
 import VmixStadium3D from '../components/VmixStadium3D.jsx';
 import TeamManagerModal from '../components/TeamManagerModal.jsx';
@@ -476,15 +476,44 @@ export default function ControlPage({ onNavigate }) {
     showToast(`${gameState.teams[teamId].abbr}: ${preset.name}`);
   };
 
-  const handleApplyCustom = (teamId, custom) => {
+  const handleApplyCustom = (teamId, custom, { mirror = true } = {}) => {
+    const shouldMirror = mirror && custom.team && custom.team !== teamId;
+    const positions = shouldMirror ? mirrorStagePositions(custom.positions || []) : custom.positions;
+    const ball = shouldMirror && custom.ball ? { x: Number((1 - custom.ball.x).toFixed(4)), y: custom.ball.y } : custom.ball;
     socketRef.current?.emit('formation:apply', {
       teamId,
       formationId: custom.id,
       formationName: custom.name,
-      positions: custom.positions,
-      ball: custom.ball,
+      positions,
+      ball,
     });
-    showToast(`Formação aplicada: ${custom.name}`);
+    showToast(`Formação aplicada: ${custom.name}${shouldMirror ? ' (espelhada)' : ''}`);
+  };
+
+  const handleApplyPattern = (teamId, label, positions) => {
+    socketRef.current?.emit('formation:apply', {
+      teamId,
+      formationId: `pattern-${label}`,
+      formationName: label,
+      positions,
+    });
+    showToast(`${gameState?.teams?.[teamId]?.abbr}: ${label}`);
+  };
+
+  const handleSavePattern = (teamId, label, positions) => {
+    socketRef.current?.emit('formation:saveCustom', {
+      name: label,
+      teamId,
+      includeBall: false,
+      positions,
+    });
+    socketRef.current?.emit('formation:apply', {
+      teamId,
+      formationId: `pattern-${label}`,
+      formationName: label,
+      positions,
+    });
+    showToast(`Formação personalizada salva: "${label}"`);
   };
 
   const handleSaveCustom = ({ name, teamId, includeBall }) => {
@@ -1335,10 +1364,13 @@ export default function ControlPage({ onNavigate }) {
         isOpen={showFormations}
         onClose={() => setShowFormations(false)}
         teams={gameState?.teams}
+        sidesInverted={Boolean(gameState?.sidesInverted)}
         customFormations={gameState?.customFormations || []}
         onApplyPreset={handleApplyPreset}
         onApplyCustom={handleApplyCustom}
+        onApplyPattern={handleApplyPattern}
         onSaveCustom={handleSaveCustom}
+        onSavePattern={handleSavePattern}
         onDeleteCustom={handleDeleteCustom}
         onInvertSide={handleInvertSide}
       />

@@ -900,24 +900,33 @@ io.on('connection', (socket) => {
   });
 
   // Custom formations CRUD (persisted in SQLite)
-  socket.on('formation:saveCustom', ({ name, teamId, includeBall }) => {
+  socket.on('formation:saveCustom', ({ name, teamId, includeBall, positions: customPositions, ball: customBall }) => {
     const state = getState();
     if (!name || typeof name !== 'string') return;
     const team = state.teams[teamId] || state.teams.A;
     const onPitch = team.players.filter((p) => p.onPitch);
+
+    const positions = Array.isArray(customPositions) && customPositions.length > 0
+      ? customPositions.map((p) => ({
+          x: clampCoord(p.x, 0.005, 0.995),
+          y: clampCoord(p.y, 0.005, 0.995),
+          bench: Boolean(p.bench),
+          role: p.role || 'MEI',
+        }))
+      : onPitch.map((p) => ({
+          x: p.x,
+          y: p.y,
+          bench: Boolean(p.bench),
+          role: p.role,
+        }));
 
     const newFormation = {
       id: `custom-${Date.now()}`,
       name: name.trim().slice(0, 40),
       team: teamId,
       createdAt: Date.now(),
-      positions: onPitch.map((p) => ({
-        x: p.x,
-        y: p.y,
-        bench: Boolean(p.bench),
-        role: p.role,
-      })),
-      ...(includeBall ? { ball: { ...state.ball } } : {}),
+      positions,
+      ...(customBall ? { ball: customBall } : includeBall ? { ball: { ...state.ball } } : {}),
     };
 
     const updated = addCustomFormationToState(newFormation);
