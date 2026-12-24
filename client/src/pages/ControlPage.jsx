@@ -694,10 +694,10 @@ export default function ControlPage({ onNavigate }) {
           <button
             type="button"
             onClick={() => {
-              if (window.confirm('Resetar o campo (posições, bola, objetos e desenhos) para o padrão inicial?')) {
+              if (window.confirm('Resetar apenas as posições dos jogadores e da bola para a formação atual?')) {
                 socketRef.current?.emit('state:reset');
                 setSelectedObjectId(null);
-                showToast('Campo resetado');
+                showToast('Posições resetadas');
               }
             }}
             className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 sm:py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/30 border border-amber-400/50 text-amber-300 text-xs font-bold transition active:scale-95 cursor-pointer"
@@ -1281,9 +1281,9 @@ export default function ControlPage({ onNavigate }) {
             <button
               type="button"
               onClick={() => {
-                if (window.confirm('Restaurar times, posições e desenhos para o padrão inicial?')) {
+                if (window.confirm('Resetar apenas as posições dos jogadores e da bola para a formação atual?')) {
                   socketRef.current?.emit('state:reset');
-                  showToast('Estado restaurado');
+                  showToast('Posições resetadas');
                 }
               }}
               className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 hover:bg-rose-950/50 border border-slate-800 hover:border-rose-500/40 text-slate-400 hover:text-rose-300 text-[11px] font-semibold transition cursor-pointer"

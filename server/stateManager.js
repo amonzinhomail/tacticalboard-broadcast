@@ -317,9 +317,44 @@ export function schedulePersist(delayMs = 250) {
 }
 
 export function resetState() {
-  gameState = createDefaultState();
+  const state = getState();
+  // Reset ONLY player positions (to each team's current formation) and center the ball.
+  // Preserve sprites/buttons/3D style, camera preset/pose, vmixMode, arenaMedia,
+  // visibility flags, loaded teams, logos, drawings, objects, and saved plays.
+  for (const teamId of ['A', 'B']) {
+    const team = state.teams?.[teamId];
+    if (!team) continue;
+    const baseSide = teamId === 'A' ? 'left' : 'right';
+    const side = state.sidesInverted ? (baseSide === 'left' ? 'right' : 'left') : baseSide;
+
+    const customMatch = (state.customFormations || []).find((f) => f.name === team.formation);
+    const coords = FORMATION_COORDS[team.formation] || FORMATION_COORDS['4-3-3'];
+    const onPitch = (team.players || []).filter((p) => p.onPitch);
+
+    onPitch.forEach((player, idx) => {
+      if (customMatch && Array.isArray(customMatch.positions) && customMatch.positions[idx]) {
+        const cp = customMatch.positions[idx];
+        const mirror = customMatch.team && customMatch.team !== teamId;
+        player.x = Number((mirror ? 1 - cp.x : cp.x).toFixed(4));
+        player.y = Number(cp.y.toFixed(4));
+        player.bench = Boolean(cp.bench);
+      } else {
+        const slot = coords[idx] || coords[coords.length - 1];
+        const px = side === 'right' ? 1 - slot.px : slot.px;
+        const pos = pitchToStage(px, slot.py);
+        player.x = pos.x;
+        player.y = pos.y;
+        player.bench = false;
+      }
+    });
+  }
+  state.ball = pitchToStage(0.5, 0.5);
+  state.animation = {
+    ...(state.animation || {}),
+    playing: false,
+  };
   persistNow();
-  return gameState;
+  return state;
 }
 
 export function addCustomFormationToState(formation) {
