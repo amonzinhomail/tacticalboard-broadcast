@@ -255,7 +255,7 @@ export default function VmixPage() {
             );
           })}
           <span className="text-[10px] font-semibold text-slate-400 px-2 border-l border-slate-700">
-            Arraste p/ girar • Scroll zoom • <kbd className="text-sky-300">C</kbd> ocultar
+            WASD voar • Q/E altura • Shift rápido • Arraste p/ girar • Scroll zoom • <kbd className="text-sky-300">C</kbd> ocultar
           </span>
         </div>
       )}

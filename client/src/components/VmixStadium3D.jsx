@@ -1136,6 +1136,36 @@ export default function VmixStadium3D({
       });
     }
 
+    // Smooth WASD / Arrow keys / Q-E (height) / Shift (fast) free-fly camera controls
+    const pressedKeys = new Set();
+    const moveForwardVec = new THREE.Vector3();
+    const moveRightVec = new THREE.Vector3();
+    const worldUpVec = new THREE.Vector3(0, 1, 0);
+
+    const onKeyDown = (e) => {
+      const tag = e.target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      const k = e.key.toLowerCase();
+      if (
+        k === 'w' || k === 'a' || k === 's' || k === 'd' ||
+        k === 'q' || k === 'e' || k === 'shift' ||
+        k === 'arrowup' || k === 'arrowdown' || k === 'arrowleft' || k === 'arrowright'
+      ) {
+        pressedKeys.add(k);
+        if (k.startsWith('arrow')) e.preventDefault();
+      }
+    };
+    const onKeyUp = (e) => {
+      pressedKeys.delete(e.key.toLowerCase());
+    };
+    const onWindowBlur = () => pressedKeys.clear();
+
+    if (enableOrbitControls) {
+      window.addEventListener('keydown', onKeyDown);
+      window.addEventListener('keyup', onKeyUp);
+      window.addEventListener('blur', onWindowBlur);
+    }
+
     function disposeNode(node) {
       scene.remove(node.group);
       node.group.traverse((child) => {
@@ -1386,6 +1416,57 @@ export default function VmixStadium3D({
         }
         lastPresetKey = presetKey;
 
+        // WASD / Arrow / Q-E free-fly camera movement (relative to current camera facing!)
+        if (enableOrbitControls && controls && pressedKeys.size > 0) {
+          const fast = pressedKeys.has('shift') ? 2.2 : 1;
+          const step = (46 * fast * dt) / 1000;
+          let fwd = 0;
+          let right = 0;
+          let up = 0;
+          if (pressedKeys.has('w') || pressedKeys.has('arrowup')) fwd += 1;
+          if (pressedKeys.has('s') || pressedKeys.has('arrowdown')) fwd -= 1;
+          if (pressedKeys.has('d') || pressedKeys.has('arrowright')) right += 1;
+          if (pressedKeys.has('a') || pressedKeys.has('arrowleft')) right -= 1;
+          if (pressedKeys.has('e')) up += 1;
+          if (pressedKeys.has('q')) up -= 1;
+
+          if (fwd !== 0 || right !== 0 || up !== 0) {
+            userOrbiting = true;
+            camera.getWorldDirection(moveForwardVec);
+            moveForwardVec.y = 0;
+            if (moveForwardVec.lengthSq() > 1e-6) moveForwardVec.normalize();
+            moveRightVec.crossVectors(moveForwardVec, worldUpVec).normalize();
+
+            const dx = (moveForwardVec.x * fwd + moveRightVec.x * right) * step;
+            const dz = (moveForwardVec.z * fwd + moveRightVec.z * right) * step;
+            const dy = up * step * 0.78;
+
+            camera.position.x = Math.max(-135, Math.min(135, camera.position.x + dx));
+            camera.position.z = Math.max(-115, Math.min(115, camera.position.z + dz));
+            camera.position.y = Math.max(4, Math.min(130, camera.position.y + dy));
+            controls.target.x = Math.max(-90, Math.min(90, controls.target.x + dx));
+            controls.target.z = Math.max(-70, Math.min(70, controls.target.z + dz));
+            controls.target.y = Math.max(0, Math.min(45, controls.target.y + dy * 0.5));
+            controls.update();
+
+            if (now - lastPoseEmit > 45) {
+              lastPoseEmit = now;
+              onPoseRef.current?.({
+                pos: [
+                  Number(camera.position.x.toFixed(2)),
+                  Number(camera.position.y.toFixed(2)),
+                  Number(camera.position.z.toFixed(2)),
+                ],
+                look: [
+                  Number(controls.target.x.toFixed(2)),
+                  Number(controls.target.y.toFixed(2)),
+                  Number(controls.target.z.toFixed(2)),
+                ],
+              });
+            }
+          }
+        }
+
         const camLerp = 1 - Math.pow(0.02, dt / 1000);
         if (enableOrbitControls && userOrbiting && controls) {
           controls.update();
@@ -1608,6 +1689,11 @@ export default function VmixStadium3D({
       cleanupSlot('ads');
       cancelAnimationFrame(rafId);
       ro.disconnect();
+      if (enableOrbitControls) {
+        window.removeEventListener('keydown', onKeyDown);
+        window.removeEventListener('keyup', onKeyUp);
+        window.removeEventListener('blur', onWindowBlur);
+      }
       if (controls) controls.dispose();
       spriteSheetCache.forEach((t) => t.dispose());
       [pitchMeta.texture, netTex, adTex, jumboTex, crowdTex, skyTex, shadowTex, glowTex, ballTex, drawTex].forEach((t) =>

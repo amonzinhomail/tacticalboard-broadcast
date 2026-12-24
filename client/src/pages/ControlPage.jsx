@@ -928,7 +928,7 @@ export default function ControlPage({ onNavigate }) {
               />
               <div className="absolute top-3 left-3 pointer-events-none flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-950/80 border border-sky-400/40 text-[11px] font-bold text-sky-200 backdrop-blur">
                 <span className="w-2 h-2 rounded-full bg-sky-400 animate-pulse" />
-                3D Real — arraste para girar • scroll/pinça para zoom (sincroniza com vMix)
+                3D Real — WASD voar • Q/E altura • Shift rápido • arraste p/ girar • scroll zoom (sincroniza com vMix)
               </div>
             </div>
           ) : (
